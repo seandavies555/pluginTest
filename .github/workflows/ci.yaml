@@ -1,0 +1,39 @@
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+name: Check and Lint
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Deps
+        run: ./scripts/install-deps.sh
+        shell: bash
+
+      - name: Check Formatting
+        run: cargo fmt --all -- --check
+        shell: bash
+
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Check
+        run: cargo check
+        shell: bash
+
+      - name: Build Release
+        run: cargo build --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-artifact
+          path: target/x86_64-pc-windows-gnu/release/*.exe

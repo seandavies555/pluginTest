@@ -1,0 +1,10 @@
+[workspace]
+members = ["gain_egui", "gain_vizia"]
+resolver = "2"
+
+[workspace.dependencies]
+nih_plug =  { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["standalone"]}
+nih_plug_egui =  { git = "https://github.com/robbert-vdh/nih-plug.git"}
+nih_plug_vizia =  { git = "https://github.com/robbert-vdh/nih-plug.git"}
+parking_lot = "0.12.3"
+atomic_float = "0.1"

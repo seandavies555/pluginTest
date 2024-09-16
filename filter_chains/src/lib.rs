@@ -70,9 +70,9 @@ impl GrandOperator {
 
     pub fn supply_audio<'a>(
         &mut self,
-        audio: &Vec<&'a mut [f32]>,
+        audio: &[&'a mut [f32]],
 
-        aux_inputs: Vec<&'a mut [f32]>,
+        aux_inputs: &[&'a mut [f32]],
         num_samples: u32,
     ) -> Option<FilterChain> {
         self.compare_aux_with_audio(audio, aux_inputs, num_samples);
@@ -84,26 +84,21 @@ impl GrandOperator {
 
     fn compare_aux_with_audio<'a>(
         &mut self,
-        audio: &Vec<&'a mut [f32]>,
-
-        aux_inputs: Vec<&'a mut [f32]>,
+        audio: &[&'a mut [f32]],
+        aux_inputs: &[&'a mut [f32]],
         _num_samples: u32,
     ) {
         for (i, aux) in aux_inputs.iter().enumerate() {
             let aux_buffer = self.aux_circular_buffers.get_mut(i).unwrap();
-            aux_buffer.extend_from_slice(*aux);
+            aux_buffer.extend_from_slice(aux);
         }
         for (i, audio) in audio.iter().enumerate() {
             let audio_buffer = self.audio_circular_buffers.get_mut(i).unwrap();
-            audio_buffer.extend_from_slice(*audio);
+            audio_buffer.extend_from_slice(audio);
         }
     }
 
-    fn apply_current_filters_to_audio<'a>(
-        &mut self,
-        _audio: &Vec<&'a mut [f32]>,
-        _num_samples: u32,
-    ) {
+    fn apply_current_filters_to_audio(&mut self, _audio: &[&mut [f32]], _num_samples: u32) {
         if let Some(ref _chain) = self.current_chain {
             todo!()
         }

@@ -549,7 +549,7 @@ dependencies = [
  "nix 0.22.3",
  "objc",
  "raw-window-handle",
- "uuid",
+ "uuid 0.8.2",
  "winapi",
  "x11",
  "xcb",
@@ -567,7 +567,7 @@ dependencies = [
  "nix 0.22.3",
  "objc",
  "raw-window-handle",
- "uuid",
+ "uuid 0.8.2",
  "winapi",
  "x11",
  "x11rb 0.13.1",
@@ -584,7 +584,7 @@ dependencies = [
  "nix 0.22.3",
  "objc",
  "raw-window-handle",
- "uuid",
+ "uuid 0.8.2",
  "winapi",
  "x11",
  "x11rb 0.13.1",
@@ -773,6 +773,12 @@ dependencies = [
  "wasm-bindgen",
  "windows-targets 0.52.6",
 ]
+
+[[package]]
+name = "circular-buffer"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da987586004ae7c43b7df5e3f7693775068522e1086f8d9b2d74c778a0f43313"
 
 [[package]]
 name = "clang-sys"
@@ -1455,6 +1461,15 @@ dependencies = [
  "unicode-segmentation",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "filter_chains"
+version = "0.1.0"
+dependencies = [
+ "circular-buffer",
+ "rand 0.8.5",
+ "uuid 1.10.0",
 ]
 
 [[package]]
@@ -3744,6 +3759,15 @@ name = "uuid"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc5cf98d8186244414c848017f0e2676b3fcb46807f6668a97dfe67359a3c4b7"
+dependencies = [
+ "getrandom 0.2.15",
+]
+
+[[package]]
+name = "uuid"
+version = "1.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "81dfa00651efa65069b0b6b651f4aaa31ba9e3c3ce0137aaad053604ee7e0314"
 dependencies = [
  "getrandom 0.2.15",
 ]

@@ -73,27 +73,30 @@ impl Default for GainParams {
 }
 
 impl Plugin for Gain {
-    const NAME: &'static str = "Gain GUI (egui)";
-    const VENDOR: &'static str = "Moist Plugins GmbH";
-    const URL: &'static str = "https://youtu.be/dQw4w9WgXcQ";
-    const EMAIL: &'static str = "info@example.com";
+    const NAME: &'static str = "We begin";
+    const VENDOR: &'static str = "Sean Davies";
+    const URL: &'static str = "wikipedia.org";
+    const EMAIL: &'static str = "email@email.com";
 
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[
         AudioIOLayout {
+            main_input_channels: NonZeroU32::new(1),
+            main_output_channels: NonZeroU32::new(2),
+            aux_input_ports: &[new_nonzero_u32(1)],
+            ..AudioIOLayout::const_default()
+        },
+        AudioIOLayout {
             main_input_channels: NonZeroU32::new(2),
             main_output_channels: NonZeroU32::new(2),
+            aux_input_ports: &[new_nonzero_u32(1)],
             ..AudioIOLayout::const_default()
         },
         AudioIOLayout {
             main_input_channels: NonZeroU32::new(1),
             main_output_channels: NonZeroU32::new(1),
-            ..AudioIOLayout::const_default()
-        },
-        AudioIOLayout {
-            main_input_channels: NonZeroU32::new(1),
-            main_output_channels: NonZeroU32::new(2),
+            aux_input_ports: &[new_nonzero_u32(1)],
             ..AudioIOLayout::const_default()
         },
     ];
@@ -191,16 +194,6 @@ impl Plugin for Gain {
         _aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        if self.must_copy() {
-            for mut channel_samples in buffer.iter_samples() {
-                let value = unsafe { *channel_samples.get_unchecked_mut(0) };
-
-                for sample in channel_samples {
-                    *sample = value;
-                }
-            }
-        }
-
         for channel_samples in buffer.iter_samples() {
             let mut amplitude = 0.0;
             let num_samples = channel_samples.len();
@@ -229,16 +222,6 @@ impl Plugin for Gain {
         }
 
         ProcessStatus::Normal
-    }
-}
-
-impl Gain {
-    fn must_copy(&self) -> bool {
-        if let Some(thing) = self.audio_io {
-            thing == Self::AUDIO_IO_LAYOUTS[2]
-        } else {
-            false
-        }
     }
 }
 

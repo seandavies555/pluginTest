@@ -1,5 +1,5 @@
 [workspace]
-members = ["gain_egui", "gain_vizia"]
+members = ["gain_egui", "gain_vizia", "filter_chains"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -8,3 +8,6 @@ nih_plug_egui =  { git = "https://github.com/robbert-vdh/nih-plug.git"}
 nih_plug_vizia =  { git = "https://github.com/robbert-vdh/nih-plug.git"}
 parking_lot = "0.12.3"
 atomic_float = "0.1"
+uuid = { version = "1.10.0", features = ["v4"] }
+rand = { version =  "0.8.5" }
+circular-buffer = { version = "0.1.7" }

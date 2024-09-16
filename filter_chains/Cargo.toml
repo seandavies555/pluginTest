@@ -7,3 +7,4 @@ edition = "2021"
 uuid.workspace = true
 rand.workspace = true
 circular-buffer.workspace = true
+fundsp.workspace = true

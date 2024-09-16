@@ -11,3 +11,4 @@ atomic_float = "0.1"
 uuid = { version = "1.10.0", features = ["v4"] }
 rand = { version =  "0.8.5" }
 circular-buffer = { version = "0.1.7" }
+fundsp = { version = "0.19.1" }

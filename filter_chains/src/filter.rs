@@ -1,3 +1,4 @@
+use fundsp::hacker::BiquadCoefs;
 use rand::Rng;
 use uuid::Uuid;
 
@@ -27,5 +28,9 @@ impl ParametricFilter {
             q: rng.gen_range(Q_MIN..=Q_MAX),
             fc: rng.gen_range(FC_MIN..=FC_MAX),
         }
+    }
+
+    fn _into_coeffs(&self) -> BiquadCoefs<f64> {
+        BiquadCoefs::bell(44100.0, self.fc as f64, self.q as f64, self.gain_cb as f64)
     }
 }

@@ -17,23 +17,12 @@ jobs:
 
       - name: Install Deps
         run: ./scripts/install-deps.sh
-        shell: bash
 
       - name: Check Formatting
         run: cargo fmt --all -- --check
-        shell: bash
-
-      - name: Lint
-        run: cargo clippy --all-targets -- -D warnings
 
       - name: Check
-        run: cargo check
-        shell: bash
+        run: cargo check --all-targets -- -Dwarnings
 
-      - name: Build Release
-        run: cargo build --release --target x86_64-unknown-linux-gnu
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: my-artifact
-          path: target/x86_64-pc-windows-gnu/release/*.exe
+      - name: Lint
+        run: cargo clippy --all-targets -- -Dwarnings

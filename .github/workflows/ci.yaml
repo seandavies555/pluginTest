@@ -25,4 +25,4 @@ jobs:
         run: cargo check --all-targets -- -Dwarnings
 
       - name: Lint
-        run: cargo clippy --all-targets -- -Dwarnings
+        run: cargo lint -- -Dwarnings

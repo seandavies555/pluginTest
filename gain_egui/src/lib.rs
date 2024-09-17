@@ -130,32 +130,27 @@ impl Plugin for Gain {
                     ui.label("Gain");
                     ui.add(widgets::ParamSlider::for_param(&params.gain, setter));
 
-                    ui.label(
-                        "Also gain, but with a lame widget. Can't even render the value correctly!",
-                    );
+                    ui.label("Also gain, but with a lame widget. Can't even render the value correctly!");
                     // This is a simple naieve version of a parameter slider that's not aware of how
                     // the parameters work
                     ui.add(
-                        egui::widgets::Slider::from_get_set(-30.0..=30.0, |new_value| {
-                            match new_value {
-                                Some(new_value_db) => {
-                                    let new_value = util::gain_to_db(new_value_db as f32);
+                        egui::widgets::Slider::from_get_set(-30.0..=30.0, |new_value| match new_value {
+                            Some(new_value_db) => {
+                                let new_value = util::gain_to_db(new_value_db as f32);
 
-                                    setter.begin_set_parameter(&params.gain);
-                                    setter.set_parameter(&params.gain, new_value);
-                                    setter.end_set_parameter(&params.gain);
+                                setter.begin_set_parameter(&params.gain);
+                                setter.set_parameter(&params.gain, new_value);
+                                setter.end_set_parameter(&params.gain);
 
-                                    new_value_db
-                                }
-                                None => util::gain_to_db(params.gain.value()) as f64,
+                                new_value_db
                             }
+                            None => util::gain_to_db(params.gain.value()) as f64,
                         })
                         .suffix(" dB"),
                     );
 
                     // TODO: Add a proper custom widget instead of reusing a progress bar
-                    let peak_meter =
-                        util::gain_to_db(peak_meter.load(std::sync::atomic::Ordering::Relaxed));
+                    let peak_meter = util::gain_to_db(peak_meter.load(std::sync::atomic::Ordering::Relaxed));
                     let peak_meter_text = if peak_meter > util::MINUS_INFINITY_DB {
                         format!("{peak_meter:.1} dBFS")
                     } else {
@@ -164,10 +159,7 @@ impl Plugin for Gain {
 
                     let peak_meter_normalized = (peak_meter + 60.0) / 60.0;
                     ui.allocate_space(egui::Vec2::splat(2.0));
-                    ui.add(
-                        egui::widgets::ProgressBar::new(peak_meter_normalized)
-                            .text(peak_meter_text),
-                    );
+                    ui.add(egui::widgets::ProgressBar::new(peak_meter_normalized).text(peak_meter_text));
                 });
             },
         )
@@ -181,9 +173,8 @@ impl Plugin for Gain {
     ) -> bool {
         // After `PEAK_METER_DECAY_MS` milliseconds of pure silence, the peak meter's value should
         // have dropped by 12 dB
-        self.peak_meter_decay_weight = 0.25f64
-            .powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip())
-            as f32;
+        self.peak_meter_decay_weight =
+            0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
         self.audio_io = Some(*audio_io_layout);
         true
     }
@@ -212,12 +203,10 @@ impl Plugin for Gain {
                 let new_peak_meter = if amplitude > current_peak_meter {
                     amplitude
                 } else {
-                    current_peak_meter * self.peak_meter_decay_weight
-                        + amplitude * (1.0 - self.peak_meter_decay_weight)
+                    current_peak_meter * self.peak_meter_decay_weight + amplitude * (1.0 - self.peak_meter_decay_weight)
                 };
 
-                self.peak_meter
-                    .store(new_peak_meter, std::sync::atomic::Ordering::Relaxed)
+                self.peak_meter.store(new_peak_meter, std::sync::atomic::Ordering::Relaxed)
             }
         }
 
@@ -230,18 +219,13 @@ impl ClapPlugin for Gain {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("A smoothed gain parameter example plugin");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[
-        ClapFeature::AudioEffect,
-        ClapFeature::Stereo,
-        ClapFeature::Mono,
-        ClapFeature::Utility,
-    ];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Stereo, ClapFeature::Mono, ClapFeature::Utility];
 }
 
 impl Vst3Plugin for Gain {
     const VST3_CLASS_ID: [u8; 16] = *b"GainGuiYeahBoyyy";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
-        &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
 nih_export_clap!(Gain);

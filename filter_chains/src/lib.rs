@@ -45,12 +45,7 @@ impl GrandOperator {
             audio_circular_buffers.push(CircularBuffer::new())
         }
 
-        Self {
-            filter_pool,
-            aux_circular_buffers,
-            audio_circular_buffers,
-            current_chain: None,
-        }
+        Self { filter_pool, aux_circular_buffers, audio_circular_buffers, current_chain: None }
     }
 
     pub fn get_chain(&mut self) -> FilterChain {
@@ -62,16 +57,12 @@ impl GrandOperator {
             let _ = self.filter_pool.insert(filter.id, filter);
         }
 
-        FilterChain {
-            id: Uuid::new_v4(),
-            filter_ids,
-        }
+        FilterChain { id: Uuid::new_v4(), filter_ids }
     }
 
     pub fn supply_audio<'a>(
         &mut self,
         audio: &[&'a mut [f32]],
-
         aux_inputs: &[&'a mut [f32]],
         num_samples: u32,
     ) -> Option<FilterChain> {
@@ -82,12 +73,7 @@ impl GrandOperator {
         None
     }
 
-    fn compare_aux_with_audio<'a>(
-        &mut self,
-        audio: &[&'a mut [f32]],
-        aux_inputs: &[&'a mut [f32]],
-        _num_samples: u32,
-    ) {
+    fn compare_aux_with_audio<'a>(&mut self, audio: &[&'a mut [f32]], aux_inputs: &[&'a mut [f32]], _num_samples: u32) {
         for (i, aux) in aux_inputs.iter().enumerate() {
             let aux_buffer = self.aux_circular_buffers.get_mut(i).unwrap();
             aux_buffer.extend_from_slice(aux);

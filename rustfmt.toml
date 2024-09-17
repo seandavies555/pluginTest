@@ -1,4 +1,5 @@
 use_small_heuristics = "Max"
+max_width = 120
 
 # comment_width = 100
 # wrap_comments = true

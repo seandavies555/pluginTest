@@ -3,7 +3,11 @@ name = "gain_egui"
 version = "0.1.0"
 edition = "2021"
 
+[lints]
+workspace = true
+
 [dependencies]
 nih_plug.workspace = true
 nih_plug_egui.workspace = true
 parking_lot.workspace = true
+filter_chains = { path = "../filter_chains" }

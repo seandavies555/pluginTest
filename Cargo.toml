@@ -1,6 +1,87 @@
 [workspace]
-members = ["gain_egui", "gain_vizia", "filter_chains"]
+members = ["gain_egui", "filter_chains"]
 resolver = "2"
+
+[workspace.lints.rust]
+keyword_idents = { level = "warn", priority = -1 }
+
+absolute_paths_not_starting_with_crate = "warn"
+deprecated_in_future = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+unused_import_braces = "warn"
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+
+
+# Things we may or may not choose to migrate to _W in the future:
+explicit_outlives_requirements = "allow"
+let_underscore_drop = "allow"
+meta_variable_misuse = "allow"
+missing_abi = "allow"
+missing_copy_implementations = "allow"
+missing_debug_implementations = "allow"
+rust_2021_incompatible_closure_captures = "allow"
+rust_2021_incompatible_or_patterns = "allow"
+rust_2021_prefixes_incompatible_syntax = "allow"
+rust_2021_prelude_collisions = "allow"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# ones that we probably don't want to lint on.
+cast_possible_truncation = "allow"
+default_trait_access = "allow"
+if_not_else = "allow"
+items_after_statements = "allow"
+missing_errors_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+
+# ones we have not yet considered and might like to enable in future.
+borrow_as_ptr = "allow"
+cast_lossless = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_ptr_alignment = "allow"
+cast_sign_loss = "allow"
+expl_impl_clone_on_copy = "allow"
+explicit_deref_methods = "allow"
+explicit_iter_loop = "allow"
+float_cmp = "allow"
+inconsistent_struct_constructor = "allow"
+manual_assert = "allow"
+match_bool = "allow"
+missing_panics_doc = "allow"
+needless_pass_by_value = "allow"
+no_effect_underscore_binding = "allow"
+ptr_as_ptr = "allow"
+range_plus_one = "allow"
+redundant_closure_for_method_calls = "allow"
+semicolon_if_nothing_returned = "allow"
+similar_names = "allow"
+single_match_else = "allow"
+too_many_lines = "allow"
+trait_duplication_in_bounds = "allow"
+transmute_ptr_to_ptr = "allow"
+unnecessary_wraps = "allow"
+unreadable_literal = "allow"
+unused_self = "allow"
+used_underscore_binding = "allow"
+wildcard_imports = "allow"
+
+# Not sure why these ones are there, but they produce a lot of warnings.
+arc_with_non_send_sync = "allow"
+ignored_unit_patterns = "allow"
+ptr_cast_constness = "allow"
+redundant_closure_call = "allow"
+unnecessary_box_returns = "allow"
+
+# Ones that are annoying
+needless_raw_string_hashes = "allow"
+doc_lazy_continuation = "allow"
 
 [workspace.dependencies]
 nih_plug =  { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["standalone"]}

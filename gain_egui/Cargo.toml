@@ -14,4 +14,9 @@ workspace = true
 nih_plug.workspace = true
 nih_plug_egui.workspace = true
 parking_lot.workspace = true
-filter_chains = { path = "../filter_chains" }
+uuid.workspace = true
+rand.workspace = true
+circular-buffer.workspace = true
+fundsp.workspace = true
+dasp.workspace = true
+realfft.workspace = true

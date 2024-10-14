@@ -12,6 +12,7 @@ const Q_MAX: f32 = 5.0;
 const Q_MIN: f32 = 0.5;
 
 #[derive(Debug, Default, Clone, Copy)]
+#[allow(dead_code)]
 pub struct ParametricFilter {
     pub id: Uuid,
     pub gain_cb: i32,

@@ -1,5 +1,5 @@
 [workspace]
-members = ["gain_egui", "filter_chains"]
+members = ["gain_egui"]
 resolver = "2"
 
 [workspace.lints.rust]
@@ -92,3 +92,5 @@ uuid = { version = "1.10.0", features = ["v4"] }
 rand = { version =  "0.8.5" }
 circular-buffer = { version = "0.1.7" }
 fundsp = { version = "0.19.1" }
+dasp = { version = "0.11.0" }
+realfft = { version = "3.4.0" }

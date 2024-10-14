@@ -27,28 +27,21 @@ pub struct AudioProcessor {
 
     current_chain: Option<FilterChain>,
 
-    audio_io_layout: Option<AudioIOLayout>,
+    audio_io_layout: AudioIOLayout,
 
-    buffer_config: Option<BufferConfig>,
+    buffer_config: BufferConfig,
 }
 
 impl AudioProcessor {
-    pub fn new() -> Self {
-        Self {
-            filter_pool: HashMap::default(),
-            aux_circular_buffers: vec![],
-            ref_audio_mono_buffer: CircularBuffer::boxed(),
-            chain_pool: HashMap::default(),
-            current_chain: None,
-            audio_io_layout: None,
-            buffer_config: None,
-        }
-    }
+    pub fn new(audio_io_layout: &AudioIOLayout, buffer_config: &BufferConfig) -> Self {
+        let mut filter_pool = HashMap::default();
+        let mut aux_circular_buffers = vec![];
 
-    pub fn initialize(&mut self, audio_io_layout: &AudioIOLayout, buffer_config: &BufferConfig) {
+        let mut chain_pool = HashMap::default();
+
         if let Some(aux_inputs) = audio_io_layout.aux_input_ports.first() {
             for _ in 0..aux_inputs.get() {
-                self.aux_circular_buffers.push(CircularBuffer::new());
+                aux_circular_buffers.push(CircularBuffer::new());
             }
         }
 
@@ -57,14 +50,21 @@ impl AudioProcessor {
             for _ in 0..FILTERS_PER_CHAIN {
                 let filter = ParametricFilter::new_random();
                 filters.insert(filter.id);
-                let _ = self.filter_pool.insert(filter.id, filter);
+                let _ = filter_pool.insert(filter.id, filter);
             }
             let chain = FilterChain { id: Uuid::new_v4(), filter_ids: filters };
-            self.chain_pool.insert(chain.id, chain);
+            chain_pool.insert(chain.id, chain);
         }
 
-        self.buffer_config = Some(*buffer_config);
-        self.audio_io_layout = Some(*audio_io_layout);
+        Self {
+            filter_pool,
+            aux_circular_buffers,
+            ref_audio_mono_buffer: CircularBuffer::boxed(),
+            chain_pool,
+            current_chain: None,
+            audio_io_layout: *audio_io_layout,
+            buffer_config: *buffer_config,
+        }
     }
 
     /// Supply audio to the audio processor.

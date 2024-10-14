@@ -15,7 +15,7 @@ pub struct Gain {
     /// Needed to normalize the peak meter's response based on the sample rate.
     peak_meter_decay_weight: f32,
     peak_meter: Arc<AtomicF32>,
-    _audio_processor: AudioProcessor,
+    audio_processor: Option<AudioProcessor>,
 }
 
 #[derive(Params)]
@@ -38,7 +38,7 @@ impl Default for Gain {
         Self {
             params: Arc::new(GainParams::default()),
             peak_meter_decay_weight: 1.0,
-            _audio_processor: AudioProcessor::new(),
+            audio_processor: None,
             peak_meter: Arc::new(AtomicF32::new(util::MINUS_INFINITY_DB)),
         }
     }
@@ -118,7 +118,9 @@ impl Plugin for Gain {
     ) -> bool {
         self.peak_meter_decay_weight =
             0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
-        //self.audio_processor.initialize(audio_io_layout, buffer_config);
+
+        self.audio_processor = Some(AudioProcessor::new(audio_io_layout, buffer_config));
+
         true
     }
 
@@ -128,31 +130,10 @@ impl Plugin for Gain {
         aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        //self.audio_processor.supply_audio(buffer, aux.inputs[0].as_slice_immutable(), buffer.samples());
-        for channel_samples in buffer.iter_samples() {
-            let mut amplitude = 0.0;
-            let num_samples = channel_samples.len();
-
-            let gain = self.params.gain.smoothed.next();
-            for sample in channel_samples {
-                *sample *= gain;
-                amplitude += *sample;
-            }
-
-            // To save resources, a plugin can (and probably should!) only perform expensive
-            // calculations that are only displayed on the GUI while the GUI is open
-            if self.params.editor_state.is_open() {
-                amplitude = (amplitude / num_samples as f32).abs();
-                let current_peak_meter = self.peak_meter.load(std::sync::atomic::Ordering::Relaxed);
-                let new_peak_meter = if amplitude > current_peak_meter {
-                    amplitude
-                } else {
-                    current_peak_meter * self.peak_meter_decay_weight + amplitude * (1.0 - self.peak_meter_decay_weight)
-                };
-
-                self.peak_meter.store(new_peak_meter, std::sync::atomic::Ordering::Relaxed)
-            }
+        if let Some(ref mut procesor) = self.audio_processor {
+            procesor.supply_audio(buffer, aux.inputs[0].as_slice_immutable(), buffer.samples());
         }
+
         ProcessStatus::Normal
     }
 }

@@ -12,35 +12,10 @@ pub(crate) fn create_editor(params: Arc<GainParams>, peak_meter: Arc<AtomicF32>)
         |_, _| {},
         move |egui_ctx, setter, _state| {
             egui::CentralPanel::default().show(egui_ctx, |ui| {
-                // NOTE: See `plugins/diopser/src/editor.rs` for an example using the generic UI widget
-
-                // This is a fancy widget that can get all the information it needs to properly
-                // display and modify the parameter from the parametr itself
-                // It's not yet fully implemented, as the text is missing.
-                ui.label("Some random integer");
-                ui.add(widgets::ParamSlider::for_param(&params.some_int, setter));
-
-                ui.label("Gain");
+                ui.label("Placeholder");
                 ui.add(widgets::ParamSlider::for_param(&params.gain, setter));
 
                 ui.label("Also gain, but with a lame widget. Can't even render the value correctly!");
-                // This is a simple naieve version of a parameter slider that's not aware of how
-                // the parameters work
-                ui.add(
-                    egui::widgets::Slider::from_get_set(-30.0..=30.0, |new_value| match new_value {
-                        Some(new_value_db) => {
-                            let new_value = util::gain_to_db(new_value_db as f32);
-
-                            setter.begin_set_parameter(&params.gain);
-                            setter.set_parameter(&params.gain, new_value);
-                            setter.end_set_parameter(&params.gain);
-
-                            new_value_db
-                        }
-                        None => util::gain_to_db(params.gain.value()) as f64,
-                    })
-                    .suffix(" dB"),
-                );
 
                 // TODO: Add a proper custom widget instead of reusing a progress bar
                 let peak_meter = util::gain_to_db(peak_meter.load(std::sync::atomic::Ordering::Relaxed));

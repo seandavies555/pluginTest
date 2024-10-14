@@ -20,3 +20,5 @@ circular-buffer.workspace = true
 fundsp.workspace = true
 dasp.workspace = true
 realfft.workspace = true
+flexi_logger = { workspace = true, features = ["async", "compress"] }
+log-panics.workspace = true

@@ -18,14 +18,11 @@ const CHAINS_PER_GENERATION: usize = 20;
 const DELAY_LOOPBACK_SAMPLES: usize = 0;
 const CIRCULAR_BUFFER_SIZE: usize = 48000 * 10;
 
-#[derive(Debug, Default)]
-pub struct GrandOperator {
+pub struct AudioProcessor {
     filter_pool: HashMap<Uuid, ParametricFilter>,
-
     aux_circular_buffers: Vec<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
 
-    ref_audio_mono_buffer: circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>,
-
+    ref_audio_mono_buffer: Box<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
     chain_pool: HashMap<Uuid, FilterChain>,
 
     current_chain: Option<FilterChain>,
@@ -35,12 +32,12 @@ pub struct GrandOperator {
     buffer_config: Option<BufferConfig>,
 }
 
-impl GrandOperator {
+impl AudioProcessor {
     pub fn new() -> Self {
         Self {
             filter_pool: HashMap::default(),
             aux_circular_buffers: vec![],
-            ref_audio_mono_buffer: CircularBuffer::new(),
+            ref_audio_mono_buffer: CircularBuffer::boxed(),
             chain_pool: HashMap::default(),
             current_chain: None,
             audio_io_layout: None,
@@ -71,12 +68,7 @@ impl GrandOperator {
     }
 
     /// Supply audio to the audio processor.
-    pub fn supply_audio(
-        &mut self,
-        audio: &mut Buffer,
-        aux_inputs: &[&mut [f32]],
-        num_samples: usize,
-    ) -> Option<FilterChain> {
+    pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &[&mut [f32]], num_samples: usize) {
         self.push_audio_to_buffers(audio, aux_inputs, num_samples);
 
         // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
@@ -84,8 +76,6 @@ impl GrandOperator {
 
         // Apply the currently active chain to the audio.
         self.apply_current_filters_to_audio(audio, num_samples);
-
-        None
     }
 
     fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &[&mut [f32]], _num_samples: usize) {

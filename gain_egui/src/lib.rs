@@ -1,18 +1,21 @@
-use audio_processor::GrandOperator;
+use audio_processor::AudioProcessor;
+use editor::create_editor;
 use nih_plug::prelude::*;
-
 use nih_plug_egui::EguiState;
 
 use std::sync::Arc;
-mod editor;
-
+#[allow(dead_code)]
 mod audio_processor;
-
+mod editor;
+/// The time it takes for the peak meter to decay by 12 dB after switching to complete silence.
+const PEAK_METER_DECAY_MS: f64 = 150.0;
 /// This is mostly identical to the gain example, minus some fluff, and with a GUI.
 pub struct Gain {
     params: Arc<GainParams>,
-
-    audio_processor: GrandOperator,
+    /// Needed to normalize the peak meter's response based on the sample rate.
+    peak_meter_decay_weight: f32,
+    peak_meter: Arc<AtomicF32>,
+    _audio_processor: AudioProcessor,
 }
 
 #[derive(Params)]
@@ -24,11 +27,20 @@ pub struct GainParams {
 
     #[id = "gain"]
     pub gain: FloatParam,
+
+    // TODO: Remove this parameter when we're done implementing the widgets
+    #[id = "foobar"]
+    pub some_int: IntParam,
 }
 
 impl Default for Gain {
     fn default() -> Self {
-        Self { params: Arc::new(GainParams::default()), audio_processor: GrandOperator::new() }
+        Self {
+            params: Arc::new(GainParams::default()),
+            peak_meter_decay_weight: 1.0,
+            _audio_processor: AudioProcessor::new(),
+            peak_meter: Arc::new(AtomicF32::new(util::MINUS_INFINITY_DB)),
+        }
     }
 }
 
@@ -51,6 +63,7 @@ impl Default for GainParams {
             .with_unit(" dB")
             .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
             .with_string_to_value(formatters::s2v_f32_gain_to_db()),
+            some_int: IntParam::new("Something", 3, IntRange::Linear { min: 0, max: 3 }),
         }
     }
 }
@@ -94,7 +107,7 @@ impl Plugin for Gain {
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        editor::create_editor(self.params.clone())
+        create_editor(self.params.clone(), self.peak_meter.clone())
     }
 
     fn initialize(
@@ -103,7 +116,9 @@ impl Plugin for Gain {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
-        self.audio_processor.initialize(audio_io_layout, buffer_config);
+        self.peak_meter_decay_weight =
+            0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
+        //self.audio_processor.initialize(audio_io_layout, buffer_config);
         true
     }
 
@@ -113,8 +128,31 @@ impl Plugin for Gain {
         aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        self.audio_processor.supply_audio(buffer, aux.inputs[0].as_slice_immutable(), buffer.samples());
+        //self.audio_processor.supply_audio(buffer, aux.inputs[0].as_slice_immutable(), buffer.samples());
+        for channel_samples in buffer.iter_samples() {
+            let mut amplitude = 0.0;
+            let num_samples = channel_samples.len();
 
+            let gain = self.params.gain.smoothed.next();
+            for sample in channel_samples {
+                *sample *= gain;
+                amplitude += *sample;
+            }
+
+            // To save resources, a plugin can (and probably should!) only perform expensive
+            // calculations that are only displayed on the GUI while the GUI is open
+            if self.params.editor_state.is_open() {
+                amplitude = (amplitude / num_samples as f32).abs();
+                let current_peak_meter = self.peak_meter.load(std::sync::atomic::Ordering::Relaxed);
+                let new_peak_meter = if amplitude > current_peak_meter {
+                    amplitude
+                } else {
+                    current_peak_meter * self.peak_meter_decay_weight + amplitude * (1.0 - self.peak_meter_decay_weight)
+                };
+
+                self.peak_meter.store(new_peak_meter, std::sync::atomic::Ordering::Relaxed)
+            }
+        }
         ProcessStatus::Normal
     }
 }

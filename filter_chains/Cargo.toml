@@ -11,3 +11,4 @@ uuid.workspace = true
 rand.workspace = true
 circular-buffer.workspace = true
 fundsp.workspace = true
+nih_plug.workspace = true

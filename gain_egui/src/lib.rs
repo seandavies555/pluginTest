@@ -1,8 +1,9 @@
 use filter_chains::GrandOperator;
 use nih_plug::prelude::*;
-use nih_plug_egui::EguiState;
-use std::sync::Arc;
 
+use nih_plug_egui::EguiState;
+
+use std::sync::Arc;
 mod editor;
 
 /// The time it takes for the peak meter to decay by 12 dB after switching to complete silence.
@@ -20,10 +21,9 @@ pub struct Gain {
     ///
     /// This is stored as voltage gain.
     peak_meter: Arc<AtomicF32>,
-
-    audio_io: Option<AudioIOLayout>,
-
     chain_thing: GrandOperator,
+
+    audio_io_layout: Option<AudioIOLayout>,
 }
 
 #[derive(Params)]
@@ -48,8 +48,8 @@ impl Default for Gain {
 
             peak_meter_decay_weight: 1.0,
             peak_meter: Arc::new(AtomicF32::new(util::MINUS_INFINITY_DB)),
-            audio_io: None,
-            chain_thing: GrandOperator::new(2, 1),
+            chain_thing: GrandOperator::new(),
+            audio_io_layout: None,
         }
     }
 }
@@ -81,7 +81,7 @@ impl Default for GainParams {
 impl Plugin for Gain {
     const NAME: &'static str = "We begin";
     const VENDOR: &'static str = "Sean Davies";
-    const URL: &'static str = "wikipedia.org";
+    const URL: &'static str = "https://youtu.be/dQw4w9WgXcQ";
     const EMAIL: &'static str = "email@email.com";
 
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -130,7 +130,9 @@ impl Plugin for Gain {
         // have dropped by 12 dB
         self.peak_meter_decay_weight =
             0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
-        self.audio_io = Some(*audio_io_layout);
+        self.audio_io_layout = Some(*audio_io_layout);
+
+        self.chain_thing.initialize(audio_io_layout);
         true
     }
 
@@ -172,7 +174,7 @@ impl Plugin for Gain {
 }
 
 impl ClapPlugin for Gain {
-    const CLAP_ID: &'static str = "com.moist-plugins-gmbh-egui.gain-gui";
+    const CLAP_ID: &'static str = "com.sean-davies.gain-gui";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("A smoothed gain parameter example plugin");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
@@ -181,7 +183,7 @@ impl ClapPlugin for Gain {
 }
 
 impl Vst3Plugin for Gain {
-    const VST3_CLASS_ID: [u8; 16] = *b"GainGuiYeahBoyyy";
+    const VST3_CLASS_ID: [u8; 16] = *b"GainGuiYeahBoiii";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 

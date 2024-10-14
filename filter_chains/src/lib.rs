@@ -1,8 +1,8 @@
-use std::collections::{HashMap, HashSet};
-
 use chain::FilterChain;
 use circular_buffer::CircularBuffer;
 use filter::ParametricFilter;
+use nih_plug::prelude::*;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 pub mod filter;
@@ -24,10 +24,12 @@ pub struct GrandOperator {
     audio_circular_buffers: Vec<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
 
     current_chain: Option<FilterChain>,
+
+    audio_io_layout: Option<AudioIOLayout>,
 }
 
 impl GrandOperator {
-    pub fn new(audio_inputs: usize, aux_inputs: usize) -> Self {
+    pub fn new() -> Self {
         let mut filter_pool = HashMap::default();
 
         for _ in 0..FILTERS_TO_GENERATE {
@@ -35,17 +37,27 @@ impl GrandOperator {
             let _ = filter_pool.insert(filter.id, filter);
         }
 
-        let mut aux_circular_buffers = vec![];
-        for _ in 0..aux_inputs {
-            aux_circular_buffers.push(CircularBuffer::new())
+        Self {
+            filter_pool,
+            aux_circular_buffers: vec![],
+            audio_circular_buffers: vec![],
+            current_chain: None,
+            audio_io_layout: None,
         }
+    }
 
-        let mut audio_circular_buffers = vec![];
-        for _ in 0..audio_inputs {
-            audio_circular_buffers.push(CircularBuffer::new())
+    pub fn initialize(&mut self, audio_io_layout: &AudioIOLayout) {
+        if let Some(input_channels) = audio_io_layout.main_input_channels {
+            for _ in 0..input_channels.get() {
+                self.audio_circular_buffers.push(CircularBuffer::new());
+            }
         }
-
-        Self { filter_pool, aux_circular_buffers, audio_circular_buffers, current_chain: None }
+        if let Some(aux_inputs) = audio_io_layout.aux_input_ports.first() {
+            for _ in 0..aux_inputs.get() {
+                self.aux_circular_buffers.push(CircularBuffer::new());
+            }
+        }
+        self.audio_io_layout = Some(*audio_io_layout)
     }
 
     pub fn get_chain(&mut self) -> FilterChain {

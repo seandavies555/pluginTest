@@ -1,7 +1,7 @@
-./gain_egui --backend core-audio --input-device "MacBook Air Microphone" --output-device "MacBook Air Speakers" --audio-layout 3
+./audai --backend core-audio --input-device "MacBook Air Microphone" --output-device "MacBook Air Speakers" --audio-layout 3
 
 
-to build the plugins for mac. 
+to build the plugins for mac.
 Install Rust:
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
@@ -12,4 +12,4 @@ Build Binaries:
 cargo build --target x86_64-apple-darwin
 
 Run Binary:
-./target/x86_64-apple-darwin/debug/gain_egui --backend core-audio --input-device "" --output-device "" --audio-layout 3
+./target/x86_64-apple-darwin/debug/audai --backend core-audio --input-device "" --output-device "" --audio-layout 3

@@ -1,5 +1,5 @@
 [workspace]
-members = ["gain_egui"]
+members = ["audai"]
 resolver = "2"
 
 [workspace.lints.rust]

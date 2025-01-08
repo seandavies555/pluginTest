@@ -19,20 +19,30 @@ const DELAY_LOOPBACK_SAMPLES: usize = 0;
 const CIRCULAR_BUFFER_SIZE: usize = 48000 * 10;
 
 pub struct AudioProcessor {
+    /// Contains all filters that can be made part of a chain.
     filter_pool: HashMap<Uuid, ParametricFilter>,
+
+    /// Contains the audio from the microphones.
     aux_circular_buffers: Vec<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
 
+    /// Contains the monoed audio that we are using as our reference.
     ref_audio_mono_buffer: Box<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
+
+    /// Contains all chains currently in use.
     chain_pool: HashMap<Uuid, FilterChain>,
 
+    /// Contains the currently being applied filter chain.
     current_chain: Option<FilterChain>,
 
+    /// Current audio io layout.
     audio_io_layout: AudioIOLayout,
 
+    /// Current buffer config.
     buffer_config: BufferConfig,
 }
 
 impl AudioProcessor {
+    /// Create a new `AudioProcessor`.
     pub fn new(audio_io_layout: &AudioIOLayout, buffer_config: &BufferConfig) -> Self {
         let mut filter_pool = HashMap::default();
         let mut aux_circular_buffers = vec![];

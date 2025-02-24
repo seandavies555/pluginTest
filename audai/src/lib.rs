@@ -69,7 +69,7 @@ impl Default for GainParams {
 }
 
 impl Plugin for Gain {
-    const NAME: &'static str = "We begin";
+    const NAME: &'static str = "Audai";
     const VENDOR: &'static str = "Sean Davies";
     const URL: &'static str = "https://youtu.be/dQw4w9WgXcQ";
     const EMAIL: &'static str = "email@email.com";
@@ -95,6 +95,7 @@ impl Plugin for Gain {
             aux_input_ports: &[new_nonzero_u32(1)],
             ..AudioIOLayout::const_default()
         },
+        AudioIOLayout { ..AudioIOLayout::const_default() },
     ];
 
     const SAMPLE_ACCURATE_AUTOMATION: bool = true;
@@ -148,7 +149,7 @@ impl ClapPlugin for Gain {
 }
 
 impl Vst3Plugin for Gain {
-    const VST3_CLASS_ID: [u8; 16] = *b"GainGuiYeahBoiii";
+    const VST3_CLASS_ID: [u8; 16] = *b"AudaiAudai000000";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 

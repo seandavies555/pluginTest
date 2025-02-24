@@ -78,14 +78,15 @@ impl AudioProcessor {
     }
 
     /// Supply audio to the audio processor.
+    #[allow(dead_code)]
     pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &[&mut [f32]], num_samples: usize) {
-        self.push_audio_to_buffers(audio, aux_inputs, num_samples);
+        // self.push_audio_to_buffers(audio, aux_inputs, num_samples);
 
-        // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
-        self.compare_aux_with_audio();
+        // // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
+        // self.compare_aux_with_audio();
 
-        // Apply the currently active chain to the audio.
-        self.apply_current_filters_to_audio(audio, num_samples);
+        // // Apply the currently active chain to the audio.
+        // self.apply_current_filters_to_audio(audio, num_samples);
     }
 
     fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &[&mut [f32]], _num_samples: usize) {

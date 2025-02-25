@@ -29,3 +29,6 @@ jobs:
 
       - name: Lint
         run: cargo lint -- -Dwarnings
+
+      - name: Test
+        run: cargo test

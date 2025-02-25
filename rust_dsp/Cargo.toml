@@ -1,0 +1,9 @@
+[package]
+name = "rust_dsp"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rand.workspace = true
+num.workspace = true
+realfft.workspace = true

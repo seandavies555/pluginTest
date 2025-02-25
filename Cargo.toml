@@ -1,5 +1,5 @@
 [workspace]
-members = ["audai", "gain_gui_egui"]
+members = ["audai", "gain_gui_egui", "rust_dsp"]
 resolver = "2"
 
 [workspace.lints.rust]
@@ -96,3 +96,4 @@ dasp = { version = "0.11.0" }
 realfft = { version = "3.4.0" }
 flexi_logger = "0.27.2"
 log-panics = { version = "2.0.0", features = ["with-backtrace"] }
+num = { version = "0.4.3" }

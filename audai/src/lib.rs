@@ -78,26 +78,16 @@ impl Plugin for Gain {
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[
         AudioIOLayout {
-            main_input_channels: NonZeroU32::new(1),
-            main_output_channels: NonZeroU32::new(2),
-            aux_input_ports: &[new_nonzero_u32(1)],
-            ..AudioIOLayout::const_default()
-        },
-        AudioIOLayout {
             main_input_channels: NonZeroU32::new(2),
             main_output_channels: NonZeroU32::new(2),
-            aux_input_ports: &[new_nonzero_u32(1)],
             ..AudioIOLayout::const_default()
         },
         AudioIOLayout {
             main_input_channels: NonZeroU32::new(1),
             main_output_channels: NonZeroU32::new(1),
-            aux_input_ports: &[new_nonzero_u32(1)],
             ..AudioIOLayout::const_default()
         },
-        AudioIOLayout { ..AudioIOLayout::const_default() },
     ];
-
     const SAMPLE_ACCURATE_AUTOMATION: bool = true;
 
     type SysExMessage = ();
@@ -120,7 +110,7 @@ impl Plugin for Gain {
         self.peak_meter_decay_weight =
             0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
 
-        self.audio_processor = Some(AudioProcessor::new(audio_io_layout, buffer_config));
+        self.audio_processor = Some(AudioProcessor::new(audio_io_layout.clone(), buffer_config.clone()));
 
         true
     }
@@ -131,11 +121,15 @@ impl Plugin for Gain {
         aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        if let Some(ref mut procesor) = self.audio_processor {
-            procesor.supply_audio(buffer, aux.inputs[0].as_slice_immutable(), buffer.samples());
+        if let Some(ref mut processor) = self.audio_processor {
+            processor.supply_audio(buffer, aux, buffer.samples());
         }
 
         ProcessStatus::Normal
+    }
+
+    fn deactivate(&mut self) {
+        self.audio_processor = None;
     }
 }
 

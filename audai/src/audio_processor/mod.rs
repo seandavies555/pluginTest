@@ -23,7 +23,7 @@ pub struct AudioProcessor {
     filter_pool: HashMap<Uuid, ParametricFilter>,
 
     /// Contains the audio from the microphones.
-    aux_circular_buffers: Vec<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
+    aux_circular_buffers: Vec<Box<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>>,
 
     /// Contains the monoed audio that we are using as our reference.
     ref_audio_mono_buffer: Box<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
@@ -43,7 +43,7 @@ pub struct AudioProcessor {
 
 impl AudioProcessor {
     /// Create a new `AudioProcessor`.
-    pub fn new(audio_io_layout: &AudioIOLayout, buffer_config: &BufferConfig) -> Self {
+    pub fn new(audio_io_layout: AudioIOLayout, buffer_config: BufferConfig) -> Self {
         let mut filter_pool = HashMap::default();
         let mut aux_circular_buffers = vec![];
 
@@ -51,7 +51,7 @@ impl AudioProcessor {
 
         if let Some(aux_inputs) = audio_io_layout.aux_input_ports.first() {
             for _ in 0..aux_inputs.get() {
-                aux_circular_buffers.push(CircularBuffer::new());
+                aux_circular_buffers.push(CircularBuffer::boxed());
             }
         }
 
@@ -72,14 +72,13 @@ impl AudioProcessor {
             ref_audio_mono_buffer: CircularBuffer::boxed(),
             chain_pool,
             current_chain: None,
-            audio_io_layout: *audio_io_layout,
-            buffer_config: *buffer_config,
+            audio_io_layout: audio_io_layout,
+            buffer_config: buffer_config,
         }
     }
 
     /// Supply audio to the audio processor.
-    #[allow(dead_code)]
-    pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &[&mut [f32]], num_samples: usize) {
+    pub fn supply_audio(&mut self, _audio: &mut Buffer, _aux_inputs: &mut AuxiliaryBuffers, _num_samples: usize) {
         // self.push_audio_to_buffers(audio, aux_inputs, num_samples);
 
         // // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.

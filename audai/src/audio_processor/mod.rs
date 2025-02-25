@@ -78,21 +78,22 @@ impl AudioProcessor {
     }
 
     /// Supply audio to the audio processor.
-    pub fn supply_audio(&mut self, _audio: &mut Buffer, _aux_inputs: &mut AuxiliaryBuffers, _num_samples: usize) {
-        // self.push_audio_to_buffers(audio, aux_inputs, num_samples);
+    pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+        self.push_audio_to_buffers(audio, aux_inputs);
 
-        // // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
-        // self.compare_aux_with_audio();
+        // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
+        //self.compare_aux_with_audio();
 
         // // Apply the currently active chain to the audio.
-        // self.apply_current_filters_to_audio(audio, num_samples);
+        // self.apply_current_filters_to_audio(audio);
     }
 
-    fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &[&mut [f32]], _num_samples: usize) {
+    fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         // push the aux audio into the respective buffers.
-        for (i, aux) in aux_inputs.iter().enumerate() {
+        for (i, aux) in aux_inputs.inputs.iter().enumerate() {
             let aux_buffer = self.aux_circular_buffers.get_mut(i).unwrap();
-            aux_buffer.extend_from_slice(aux);
+
+            aux_buffer.extend_from_slice(&aux.as_slice_immutable().concat());
         }
         // push the "reference" audio into the audio buffers.
         let mut mono_audio: Vec<f32> = vec![0.0; audio.samples()];
@@ -123,7 +124,7 @@ impl AudioProcessor {
         let _score = calculate_score(ref_audio.as_mut_slice(), aux_audio.as_mut_slice());
     }
 
-    fn apply_current_filters_to_audio(&mut self, _audio: &mut Buffer, _num_samples: usize) {
+    fn apply_current_filters_to_audio(&mut self, _audio: &mut Buffer) {
         if let Some(ref _chain) = self.current_chain {
             for id in _chain.filter_ids.iter() {
                 if let Some(_filter) = self.filter_pool.get(id) {

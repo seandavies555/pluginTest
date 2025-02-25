@@ -122,7 +122,7 @@ impl Plugin for Gain {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(ref mut processor) = self.audio_processor {
-            processor.supply_audio(buffer, aux, buffer.samples());
+            processor.supply_audio(buffer, aux);
         }
 
         ProcessStatus::Normal

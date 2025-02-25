@@ -91,9 +91,9 @@ impl AudioProcessor {
     fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         // push the aux audio into the respective buffers.
         for (i, aux) in aux_inputs.inputs.iter().enumerate() {
-            let aux_buffer = self.aux_circular_buffers.get_mut(i).unwrap();
-
-            aux_buffer.extend_from_slice(&aux.as_slice_immutable().concat());
+            if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
+                aux_buffer.extend_from_slice(&aux.as_slice_immutable().concat());
+            }
         }
         // push the "reference" audio into the audio buffers.
         let mut mono_audio: Vec<f32> = vec![0.0; audio.samples()];

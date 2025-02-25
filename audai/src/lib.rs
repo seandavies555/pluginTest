@@ -35,6 +35,7 @@ pub struct GainParams {
 
 impl Default for Gain {
     fn default() -> Self {
+        nih_log!("test");
         Self {
             params: Arc::new(GainParams::default()),
             peak_meter_decay_weight: 1.0,
@@ -107,6 +108,7 @@ impl Plugin for Gain {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
+        nih_log!("test2");
         self.peak_meter_decay_weight =
             0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
 

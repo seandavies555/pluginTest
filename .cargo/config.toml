@@ -2,3 +2,4 @@
 lint = "clippy --all-targets --color always "
 lint_fix = "clippy --all-targets --fix --allow-dirty --allow-staged --color always "
 format = " +nightly fmt"
+xtask = "run --package xtask --release --"

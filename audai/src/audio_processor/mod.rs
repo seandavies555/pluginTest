@@ -1,13 +1,13 @@
 use chain::FilterChain;
 use circular_buffer::CircularBuffer;
 use data_cleaning::apply_window;
-use filter::ParametricFilter;
+
 use nih_plug::prelude::*;
 use realfft::{RealFftPlanner, num_complex::ComplexFloat};
+use rust_dsp::filter_design::FilterDesign;
 
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
-pub mod filter;
 
 pub mod chain;
 
@@ -21,7 +21,7 @@ const CIRCULAR_BUFFER_SIZE: usize = 48000 * 10;
 
 pub struct AudioProcessor {
     /// Contains all filters that can be made part of a chain.
-    filter_pool: HashMap<Uuid, ParametricFilter>,
+    filter_pool: HashMap<Uuid, FilterDesign>,
 
     /// Contains the audio from the microphones.
     aux_circular_buffers: Vec<Box<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>>,
@@ -59,7 +59,7 @@ impl AudioProcessor {
         for _ in 0..CHAINS_PER_GENERATION {
             let mut filters: HashSet<Uuid> = Default::default();
             for _ in 0..FILTERS_PER_CHAIN {
-                let filter = ParametricFilter::new_random();
+                let filter = FilterDesign::new_random(48000.0);
                 filters.insert(filter.id);
                 let _ = filter_pool.insert(filter.id, filter);
             }
@@ -83,7 +83,7 @@ impl AudioProcessor {
         self.push_audio_to_buffers(audio, aux_inputs);
 
         // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
-        //self.compare_aux_with_audio();
+        self.compare_aux_with_audio();
 
         // // Apply the currently active chain to the audio.
         // self.apply_current_filters_to_audio(audio);

@@ -92,7 +92,6 @@ atomic_float = "0.1"
 uuid = { version = "1.10.0", features = ["v4"] }
 rand = { version =  "0.8.5" }
 circular-buffer = { version = "0.1.7" }
-fundsp = { version = "0.19.1" }
 dasp = { version = "0.11.0" }
 realfft = { version = "3.4.0" }
 flexi_logger = "0.27.2"

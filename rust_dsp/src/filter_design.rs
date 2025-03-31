@@ -1,8 +1,18 @@
 use num::{Complex, complex::ComplexFloat};
+const FC_MAX: u32 = 30000;
+const FC_MIN: u32 = 10;
+use rand::Rng;
+use uuid::Uuid;
+const GAIN_MAX: f32 = 15.0;
+const GAIN_MIN: f32 = -15.0;
+
+const Q_MAX: f32 = 5.0;
+const Q_MIN: f32 = 0.5;
 
 use crate::TWO_PI;
 #[derive(Debug)]
 pub struct FilterDesign {
+    pub id: Uuid,
     pub q: f64,
     pub freq: f64,
     pub sample_rate: f64,
@@ -43,6 +53,15 @@ impl FilterDesign {
 }
 
 impl FilterDesign {
+    pub fn new_random(sample_rate: f64) -> Self {
+        let mut rng = rand::thread_rng();
+
+        let gain_cb = rng.gen_range(GAIN_MIN..=GAIN_MAX) as f64;
+        let q = rng.gen_range(Q_MIN..=Q_MAX) as f64;
+        let fc = rng.gen_range(FC_MIN..=FC_MAX) as f64;
+        FilterDesign::new(q, fc, gain_cb, sample_rate, FilterType::Bell)
+    }
+
     pub fn new(q: f64, freq: f64, gain: f64, sample_rate: f64, filter_type: FilterType) -> Self {
         let a: f64 = f64::powf(10.0, gain / 40.0);
         let omega: f64 = (TWO_PI * freq) / sample_rate;
@@ -107,6 +126,7 @@ impl FilterDesign {
         };
 
         Self {
+            id: Uuid::new_v4(),
             q,
             freq,
             sample_rate,

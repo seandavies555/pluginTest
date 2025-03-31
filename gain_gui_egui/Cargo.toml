@@ -1,7 +1,7 @@
 [package]
 name = "gain_gui_egui"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["Robbert van der Helm <mail@robbertvanderhelm.nl>"]
 license = "ISC"
 

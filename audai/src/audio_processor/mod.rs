@@ -3,7 +3,7 @@ use circular_buffer::CircularBuffer;
 use data_cleaning::apply_window;
 use filter::ParametricFilter;
 use nih_plug::prelude::*;
-use realfft::{num_complex::ComplexFloat, RealFftPlanner};
+use realfft::{RealFftPlanner, num_complex::ComplexFloat};
 
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;

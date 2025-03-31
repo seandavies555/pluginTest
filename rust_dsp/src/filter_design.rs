@@ -1,4 +1,4 @@
-use num::{complex::ComplexFloat, Complex};
+use num::{Complex, complex::ComplexFloat};
 
 use crate::TWO_PI;
 #[derive(Debug)]

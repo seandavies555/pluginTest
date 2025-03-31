@@ -14,5 +14,7 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 nih_plug.workspace = true
 nih_plug_egui.workspace = true
-
 atomic_float.workspace = true
+
+[lints]
+workspace = true

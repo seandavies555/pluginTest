@@ -146,7 +146,7 @@ mod tests {
             let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
             let measured_change = get_db_from_ratio(out_sum / in_sum);
 
-            assert!(measured_change.abs() < 0.005, "measured change was {}", measured_change);
+            assert!(measured_change.abs() < 0.005, "measured change was {measured_change}");
         }
 
         #[test]
@@ -170,7 +170,7 @@ mod tests {
             let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
             let measured_change = get_db_from_ratio(out_sum / in_sum);
 
-            assert!(measured_change < -60.0, "measured change was {}", measured_change);
+            assert!(measured_change < -60.0, "measured change was {measured_change}");
         }
     }
 
@@ -196,7 +196,7 @@ mod tests {
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
             let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
             let measured_change = get_db_from_ratio(out_sum / in_sum);
-            assert!(measured_change < -60.0, "measured change was {}", measured_change);
+            assert!(measured_change < -60.0, "measured change was {measured_change}");
         }
 
         #[test]
@@ -219,7 +219,7 @@ mod tests {
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
             let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
             let measured_change = get_db_from_ratio(out_sum / in_sum);
-            assert!(measured_change.abs() < 0.005, "measured change was {}", measured_change);
+            assert!(measured_change.abs() < 0.005, "measured change was {measured_change}");
         }
     }
 
@@ -402,7 +402,7 @@ mod tests {
             let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
             let measured_change = get_db_from_ratio(out_sum / in_sum);
 
-            assert!(measured_change.abs() < 0.005, "measured change was {}", measured_change);
+            assert!(measured_change.abs() < 0.005, "measured change was {measured_change}");
         }
     }
 }

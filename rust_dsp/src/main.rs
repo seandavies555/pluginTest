@@ -17,8 +17,8 @@ pub fn main() {
     let returned = fft_audio(&values, sample_rate);
 
     for value in &returned {
-        println!("{:?}", value);
+        println!("{value:?}");
     }
     let max = returned.iter().reduce(|a, b| if a.value > b.value { a } else { b }).unwrap();
-    print!("max {:?}", max);
+    print!("max {max:?}");
 }

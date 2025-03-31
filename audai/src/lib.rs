@@ -112,7 +112,7 @@ impl Plugin for Gain {
         self.peak_meter_decay_weight =
             0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
 
-        self.audio_processor = Some(AudioProcessor::new(audio_io_layout.clone(), buffer_config.clone()));
+        self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
 
         true
     }

@@ -1,11 +1,12 @@
 use chain::FilterChain;
 use circular_buffer::CircularBuffer;
-use data_cleaning::calculate_score;
+use data_cleaning::apply_window;
 use filter::ParametricFilter;
 use nih_plug::prelude::*;
+use realfft::{num_complex::ComplexFloat, RealFftPlanner};
+
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
-
 pub mod filter;
 
 pub mod chain;
@@ -72,8 +73,8 @@ impl AudioProcessor {
             ref_audio_mono_buffer: CircularBuffer::boxed(),
             chain_pool,
             current_chain: None,
-            audio_io_layout: audio_io_layout,
-            buffer_config: buffer_config,
+            audio_io_layout,
+            buffer_config,
         }
     }
 
@@ -90,6 +91,7 @@ impl AudioProcessor {
 
     fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         // push the aux audio into the respective buffers.
+
         for (i, aux) in aux_inputs.inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(&aux.as_slice_immutable().concat());
@@ -108,20 +110,84 @@ impl AudioProcessor {
     }
 
     fn compare_aux_with_audio(&mut self) {
-        let aux_buffer = self.aux_circular_buffers.first().unwrap();
-        let mut ref_audio = vec![];
-        let mut aux_audio = vec![];
-        let audio_len = self.ref_audio_mono_buffer.len();
-        if audio_len > WINDOW_SIZE {
-            for i in 0..WINDOW_SIZE {
-                ref_audio.push(
-                    *self.ref_audio_mono_buffer.get(audio_len - WINDOW_SIZE - DELAY_LOOPBACK_SAMPLES + i).unwrap(),
-                );
-                aux_audio.push(*aux_buffer.get(audio_len - WINDOW_SIZE + i).unwrap());
+        // make a planner
+        let mut planner = RealFftPlanner::<f32>::new();
+        let planned_fft = planner.plan_fft_forward(48000);
+
+        let mut spectrii = Vec::new();
+
+        for aux_buffer in self.aux_circular_buffers.iter() {
+            let mut windowed_values = apply_window(aux_buffer.iter());
+
+            let mut spectrum = planned_fft.make_output_vec();
+            planned_fft.process(&mut windowed_values, &mut spectrum).unwrap();
+            let freq_increment = (48000.0 / 2.0) / (spectrum.len() - 1) as f32;
+            let spectrum_db: Vec<FreqValue> = spectrum
+                .iter()
+                .enumerate()
+                .map(|(i, linear_value)| FreqValue {
+                    freq: i as f32 * freq_increment,
+                    // divide by spectrum length or audio length?
+                    value: 20.0 * f32::log10(linear_value.abs() / spectrum.len() as f32),
+                })
+                .collect();
+            spectrii.push(spectrum_db);
+        }
+
+        let mut windowed_ref = apply_window(self.ref_audio_mono_buffer.iter());
+
+        let mut spectrum = planned_fft.make_output_vec();
+        planned_fft.process(&mut windowed_ref, &mut spectrum).unwrap();
+
+        let freq_increment = (48000.0 / 2.0) / (spectrum.len() - 1) as f32;
+        let spectrum_db_ref: Vec<FreqValue> = spectrum
+            .iter()
+            .enumerate()
+            .map(|(i, linear_value)| FreqValue {
+                freq: i as f32 * freq_increment,
+                // divide by spectrum length or audio length?
+                value: 20.0 * f32::log10(linear_value.abs() / spectrum.len() as f32),
+            })
+            .collect();
+
+        let mut ref_avg = 0.0;
+
+        for value in spectrum_db_ref.iter() {
+            ref_avg += value.value as f64;
+        }
+
+        ref_avg /= spectrum_db_ref.len() as f64;
+
+        // we need to rescale our aux spectrum to have the same average value.
+
+        for spectrum in spectrii.iter_mut() {
+            let mut avg = 0.0;
+
+            for value in spectrum.iter() {
+                avg += value.value as f64;
+            }
+
+            avg /= spectrum.len() as f64;
+
+            let diff = ref_avg - avg;
+
+            for value in spectrum.iter_mut() {
+                value.value -= diff as f32;
             }
         }
 
-        let _score = calculate_score(ref_audio.as_mut_slice(), aux_audio.as_mut_slice());
+        let mut total_score = 0.0;
+        for spectrum in spectrii.iter() {
+            let mut score = 0.0;
+            for (i, value) in spectrum.iter().enumerate() {
+                score += f32::abs(value.value - spectrum_db_ref[i].value);
+            }
+            score /= spectrum.len() as f32;
+            total_score += score;
+        }
+
+        total_score /= spectrii.len() as f32;
+        println!("total score is {total_score}dB");
     }
 
     fn apply_current_filters_to_audio(&mut self, _audio: &mut Buffer) {
@@ -134,4 +200,10 @@ impl AudioProcessor {
             todo!()
         }
     }
+}
+
+#[derive(Debug)]
+pub struct FreqValue {
+    pub freq: f32,
+    pub value: f32,
 }

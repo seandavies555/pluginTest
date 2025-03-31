@@ -1,7 +1,7 @@
 use fundsp::hacker::BiquadCoefs;
 use rand::Rng;
 use uuid::Uuid;
-
+const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
 const FC_MAX: u32 = 30000;
 const FC_MIN: u32 = 10;
 

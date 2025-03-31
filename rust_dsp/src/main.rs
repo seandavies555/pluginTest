@@ -10,8 +10,8 @@ pub fn main() {
 
     let mut values = generate_sine_wave_samples((sample_rate / 25.00) as usize, test_freq, sample_rate as _);
 
-    for i in 0..values.len() {
-        values[i] = filter.supply_sample(values[i]);
+    for value in values.iter_mut() {
+        *value = filter.supply_sample(*value);
     }
 
     let returned = fft_audio(&values, sample_rate);

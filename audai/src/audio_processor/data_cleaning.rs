@@ -1,5 +1,7 @@
-use super::WINDOW_SIZE;
+use circular_buffer::Iter;
 
+use super::WINDOW_SIZE;
+const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
 pub(crate) fn calculate_score(ref_audio: &mut [f32], aux_audio: &mut [f32]) -> f32 {
     // Get the last X seconds of audio from the aux audio buffers.
     // Get X seconds of audio from the reference audio buffers offset back in time by our loopback time.
@@ -46,4 +48,17 @@ fn get_spectrum(audio: &mut [f32]) -> Vec<f32> {
 fn get_avg(spectrum: &[f32]) -> f32 {
     let sum: f32 = spectrum.iter().sum();
     sum / spectrum.len() as f32
+}
+
+// hann/hanning window.
+pub fn apply_window(iterator: Iter<f32>) -> Vec<f32> {
+    let length = iterator.len();
+    let mut windowed = Vec::with_capacity(length);
+
+    for (i, value) in iterator.enumerate() {
+        let thing = 1.0 - f32::cos(TWO_PI as f32 * i as f32 / length as f32);
+        windowed.push(value * thing);
+    }
+
+    windowed
 }

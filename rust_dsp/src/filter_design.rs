@@ -10,7 +10,7 @@ const Q_MAX: f32 = 5.0;
 const Q_MIN: f32 = 0.5;
 
 use crate::TWO_PI;
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct FilterDesign {
     pub id: Uuid,
     pub q: f64,
@@ -26,7 +26,7 @@ pub struct FilterDesign {
     pub b2: f64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum FilterType {
     Bell,
     LowShelf,

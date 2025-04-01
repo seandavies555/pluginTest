@@ -5,9 +5,10 @@ use num::complex::ComplexFloat;
 use realfft::RealFftPlanner;
 const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct Filter {
     filter_design: FilterDesign,
+
     x1: f64,
     x2: f64,
     y1: f64,

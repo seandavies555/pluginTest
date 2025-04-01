@@ -4,9 +4,9 @@ use data_cleaning::apply_window;
 
 use nih_plug::prelude::*;
 use realfft::{RealFftPlanner, num_complex::ComplexFloat};
-use rust_dsp::filter_design::FilterDesign;
+use rust_dsp::{Filter, filter_design::FilterDesign};
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 pub mod chain;
@@ -57,13 +57,15 @@ impl AudioProcessor {
         }
 
         for _ in 0..CHAINS_PER_GENERATION {
-            let mut filters: HashSet<Uuid> = Default::default();
+            let mut filters: Vec<Filter> = Default::default();
             for _ in 0..FILTERS_PER_CHAIN {
-                let filter = FilterDesign::new_random(48000.0);
-                filters.insert(filter.id);
-                let _ = filter_pool.insert(filter.id, filter);
+                let filter_design = FilterDesign::new_random(48000.0);
+
+                let filter = Filter::new_from_existing_design(filter_design);
+                filters.push(filter);
+                let _ = filter_pool.insert(filter_design.id, filter_design);
             }
-            let chain = FilterChain { id: Uuid::new_v4(), filter_ids: filters };
+            let chain = FilterChain { id: Uuid::new_v4(), filters };
             chain_pool.insert(chain.id, chain);
         }
 
@@ -191,13 +193,13 @@ impl AudioProcessor {
     }
 
     fn apply_current_filters_to_audio(&mut self, _audio: &mut Buffer) {
-        if let Some(ref _chain) = self.current_chain {
-            for id in _chain.filter_ids.iter() {
-                if let Some(_filter) = self.filter_pool.get(id) {
-                    todo!()
+        if let Some(ref mut chain) = self.current_chain {
+            let channels = _audio.as_slice();
+            for channel in channels.iter_mut() {
+                for i in 0..channel.len() {
+                    channel[i] = chain.supply_sample(channel[i]);
                 }
             }
-            todo!()
         }
     }
 }

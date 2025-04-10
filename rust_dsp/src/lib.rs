@@ -71,7 +71,7 @@ impl Filter {
 
         taps.y2 = taps.y1;
         taps.y1 = y0;
-        return y0;
+        y0
     }
     pub fn get_response_at_f(&self, freq: f64) -> f64 {
         self.filter_design.get_response_at_f(freq)

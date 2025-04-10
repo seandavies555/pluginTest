@@ -111,8 +111,6 @@ impl AudioProcessor {
                     *sample = chain.supply_sample(*sample, channel_no)
                 }
             }
-        } else {
-            panic!("harumph")
         }
     }
 

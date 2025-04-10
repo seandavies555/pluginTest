@@ -4,7 +4,10 @@ use data_cleaning::apply_window;
 
 use nih_plug::prelude::*;
 use realfft::{RealFftPlanner, num_complex::ComplexFloat};
-use rust_dsp::{Filter, filter_design::FilterDesign};
+use rust_dsp::{
+    Filter,
+    filter_design::{FilterDesign, FilterType},
+};
 
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -56,39 +59,61 @@ impl AudioProcessor {
             }
         }
 
+        let channels = unsafe { audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2)) };
+
         for _ in 0..CHAINS_PER_GENERATION {
             let mut filters: Vec<Filter> = Default::default();
             for _ in 0..FILTERS_PER_CHAIN {
-                let filter_design = FilterDesign::new_random(48000.0);
+                let filter_design = FilterDesign::new_random(buffer_config.sample_rate as f64);
 
-                let filter = Filter::new_from_existing_design(filter_design);
+                let filter = Filter::new_from_existing_design(filter_design, channels.into());
                 filters.push(filter);
                 let _ = filter_pool.insert(filter_design.id, filter_design);
             }
             let chain = FilterChain { id: Uuid::new_v4(), filters };
+
             chain_pool.insert(chain.id, chain);
         }
+
+        let mut initial_filters = Vec::new();
+
+        let filter_design_1 = FilterDesign::new(0.7, 1000.0, -20.0, buffer_config.sample_rate as f64, FilterType::Bell);
+        let filter1 = Filter::new_from_existing_design(filter_design_1, 2);
+        initial_filters.push(filter1);
+        let initial_chain = FilterChain { id: Uuid::new_v4(), filters: initial_filters };
 
         Self {
             filter_pool,
             aux_circular_buffers,
             ref_audio_mono_buffer: CircularBuffer::boxed(),
             chain_pool,
-            current_chain: None,
+            current_chain: Some(initial_chain),
             audio_io_layout,
             buffer_config,
         }
     }
 
     /// Supply audio to the audio processor.
-    pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
-        self.push_audio_to_buffers(audio, aux_inputs);
+    pub fn supply_audio(&mut self, audio: &mut Buffer, _aux_inputs: &mut AuxiliaryBuffers) {
+        //self.push_audio_to_buffers(audio, aux_inputs);
 
         // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
-        self.compare_aux_with_audio();
+        //self.compare_aux_with_audio();
 
         // // Apply the currently active chain to the audio.
-        // self.apply_current_filters_to_audio(audio);
+        self.apply_current_filters_to_audio(audio);
+    }
+
+    fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
+        if let Some(chain) = self.current_chain.as_mut() {
+            for (i, channel_samples) in audio.iter_samples().enumerate() {
+                for sample in channel_samples {
+                    *sample = chain.supply_sample(*sample, i)
+                }
+            }
+        } else {
+            panic!("harumph")
+        }
     }
 
     fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
@@ -190,17 +215,6 @@ impl AudioProcessor {
 
         total_score /= spectrii.len() as f32;
         println!("total score is {total_score}dB");
-    }
-
-    fn apply_current_filters_to_audio(&mut self, _audio: &mut Buffer) {
-        if let Some(ref mut chain) = self.current_chain {
-            let channels = _audio.as_slice();
-            for channel in channels.iter_mut() {
-                for i in 0..channel.len() {
-                    channel[i] = chain.supply_sample(channel[i]);
-                }
-            }
-        }
     }
 }
 

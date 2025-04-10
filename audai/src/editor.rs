@@ -9,27 +9,19 @@ use nih_plug_egui::{
 };
 use std::sync::Arc;
 
-use crate::GainParams;
+use crate::AudaiParams;
 
-pub(crate) fn create_editor(params: Arc<GainParams>, peak_meter: Arc<AtomicF32>) -> Option<Box<dyn Editor>> {
+pub(crate) fn create_editor(params: Arc<AudaiParams>, peak_meter: Arc<AtomicF32>) -> Option<Box<dyn Editor>> {
     let egui_state = params.editor_state.clone();
     create_egui_editor(
         params.editor_state.clone(),
         (),
         |_, _| {},
         move |egui_ctx, setter, _state| {
-            ResizableWindow::new("res-wind").min_size(Vec2::new(128.0, 128.0)).show(
+            ResizableWindow::new("res-wind").min_size(Vec2::new(800.0, 480.0)).show(
                 egui_ctx,
                 egui_state.as_ref(),
                 |ui| {
-                    // NOTE: See `plugins/diopser/src/editor.rs` for an example using the generic UI widget
-
-                    // This is a fancy widget that can get all the information it needs to properly
-                    // display and modify the parameter from the parametr itself
-                    // It's not yet fully implemented, as the text is missing.
-                    ui.label("Some random integer");
-                    ui.add(widgets::ParamSlider::for_param(&params.some_int, setter));
-
                     ui.label("Gain");
                     ui.add(widgets::ParamSlider::for_param(&params.gain, setter));
 

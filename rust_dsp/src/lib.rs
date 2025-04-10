@@ -5,42 +5,73 @@ use num::complex::ComplexFloat;
 use realfft::RealFftPlanner;
 const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Filter {
     filter_design: FilterDesign,
 
+    channel_taps: Vec<FilterTaps>,
+}
+#[derive(Debug, Clone, Copy)]
+pub struct FilterTaps {
     x1: f64,
     x2: f64,
     y1: f64,
     y2: f64,
 }
 
+impl Default for FilterTaps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FilterTaps {
+    pub fn new() -> Self {
+        Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
+    }
+}
+
 impl Filter {
-    pub fn new(q: f64, freq: f64, gain: f64, sample_rate: f64, filter_type: FilterType) -> Self {
-        Self {
-            x1: 0.0,
-            x2: 0.0,
-            y1: 0.0,
-            y2: 0.0,
-            filter_design: FilterDesign::new(q, freq, gain, sample_rate, filter_type),
+    pub fn new(q: f64, freq: f64, gain: f64, sample_rate: f64, filter_type: FilterType, channels: usize) -> Self {
+        let mut channel_taps = Vec::new();
+        for _ in 0..channels {
+            channel_taps.push(FilterTaps::new());
         }
+
+        Self { channel_taps, filter_design: FilterDesign::new(q, freq, gain, sample_rate, filter_type) }
     }
 
-    pub fn new_from_existing_design(filter_design: FilterDesign) -> Self {
-        Self { filter_design, x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
+    pub fn new_from_existing_design(filter_design: FilterDesign, channels: u32) -> Self {
+        let mut channel_taps = Vec::new();
+        for _ in 0..channels {
+            channel_taps.push(FilterTaps::new());
+        }
+
+        Self { filter_design, channel_taps }
     }
 
-    pub fn supply_sample(&mut self, sample: f64) -> f64 {
-        let y0 = self.filter_design.b0 * sample + self.filter_design.b1 * self.x1 + self.filter_design.b2 * self.x2
-            - self.filter_design.a1 * self.y1
-            - self.filter_design.a2 * self.y2;
-        self.x2 = self.x1;
-        self.x1 = sample;
+    pub fn supply_sample(&mut self, sample: f64, channel: usize) -> f64 {
+        let taps = match self.channel_taps.get_mut(channel) {
+            Some(taps) => taps,
+            None => {
+                let no_we_have = self.channel_taps.len();
+                let no_we_need = channel + 1 - no_we_have;
+                for _ in 0..no_we_need {
+                    self.channel_taps.push(FilterTaps::new())
+                }
+                self.channel_taps.get_mut(channel).unwrap()
+            }
+        };
 
-        self.y2 = self.y1;
-        self.y1 = y0;
+        let y0 = self.filter_design.b0 * sample + self.filter_design.b1 * taps.x1 + self.filter_design.b2 * taps.x2
+            - self.filter_design.a1 * taps.y1
+            - self.filter_design.a2 * taps.y2;
+        taps.x2 = taps.x1;
+        taps.x1 = sample;
 
-        y0
+        taps.y2 = taps.y1;
+        taps.y1 = y0;
+        return y0;
     }
     pub fn get_response_at_f(&self, freq: f64) -> f64 {
         self.filter_design.get_response_at_f(freq)
@@ -120,6 +151,9 @@ pub struct FreqValue {
 mod tests {
     use super::*;
 
+    const CHANNELS: usize = 1;
+    const CHANNEL: usize = 0;
+
     fn get_db_from_ratio(ratio: f64) -> f64 {
         20.0 * f64::log10(ratio)
     }
@@ -134,13 +168,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 10.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowPass);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowPass, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -158,13 +193,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 5000.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowPass);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowPass, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -185,13 +221,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 10.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighPass);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighPass, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -208,13 +245,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 5000.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighPass);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighPass, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -234,13 +272,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 10.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowShelf);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowShelf, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -260,13 +299,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 5000.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowShelf);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowShelf, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -287,13 +327,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 1000.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighShelf);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighShelf, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -313,13 +354,14 @@ mod tests {
             let filter_q = 2.0;
             let sine_freq = 50.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighShelf);
+            let mut filter =
+                Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighShelf, CHANNELS);
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -339,7 +381,7 @@ mod tests {
             let filter_freq = 1000.0;
             let filter_q = 2.0;
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell);
+            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell, CHANNELS);
 
             let mut silence = Vec::new();
             for _i in 0..1000 {
@@ -348,7 +390,7 @@ mod tests {
             let mut results: Vec<f64> = Vec::new();
 
             for value in &silence {
-                results.push(filter.supply_sample(*value));
+                results.push(filter.supply_sample(*value, CHANNEL));
             }
 
             assert_eq!(results, silence);
@@ -363,12 +405,12 @@ mod tests {
 
             let inputs = generate_sine_wave(1000, filter_freq, sample_rate as u32);
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell);
+            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell, CHANNELS);
 
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
@@ -391,12 +433,12 @@ mod tests {
 
             let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
 
-            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell);
+            let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell, CHANNELS);
 
             let mut outputs: Vec<f64> = Vec::new();
 
             for value in &inputs {
-                outputs.push(filter.supply_sample(*value));
+                outputs.push(filter.supply_sample(*value, CHANNEL));
             }
 
             let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();

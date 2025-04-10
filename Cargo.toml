@@ -84,9 +84,9 @@ needless_raw_string_hashes = "allow"
 doc_lazy_continuation = "allow"
 
 [workspace.dependencies]
-nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "287f4b3d315411e7caceb1b925c1919fd8398256" }
-nih_plug_egui =  { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "287f4b3d315411e7caceb1b925c1919fd8398256" }
-nih_plug_xtask = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "287f4b3d315411e7caceb1b925c1919fd8398256" }
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
+nih_plug_egui =  { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
+nih_plug_xtask = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
 parking_lot = "0.12.3"
 atomic_float = "0.1"
 uuid = { version = "1.10.0", features = ["v4"] }

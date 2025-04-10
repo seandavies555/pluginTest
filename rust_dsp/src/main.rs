@@ -6,12 +6,12 @@ pub fn main() {
 
     let sample_rate = 44100.0;
 
-    let mut filter = Filter::new(2.0, test_freq, 0.0, sample_rate, FilterType::Bell);
+    let mut filter = Filter::new(2.0, test_freq, 0.0, sample_rate, FilterType::Bell, 1);
 
     let mut values = generate_sine_wave_samples((sample_rate / 25.00) as usize, test_freq, sample_rate as _);
 
     for value in values.iter_mut() {
-        *value = filter.supply_sample(*value);
+        *value = filter.supply_sample(*value, 0);
     }
 
     let returned = fft_audio(&values, sample_rate);

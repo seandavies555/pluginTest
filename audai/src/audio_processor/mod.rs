@@ -106,9 +106,9 @@ impl AudioProcessor {
 
     fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
         if let Some(chain) = self.current_chain.as_mut() {
-            for (i, channel_samples) in audio.iter_samples().enumerate() {
-                for sample in channel_samples {
-                    *sample = chain.supply_sample(*sample, i)
+            for channel_samples in audio.iter_samples() {
+                for (channel_no, sample) in channel_samples.into_iter().enumerate() {
+                    *sample = chain.supply_sample(*sample, channel_no)
                 }
             }
         } else {

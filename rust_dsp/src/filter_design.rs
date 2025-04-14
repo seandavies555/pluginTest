@@ -1,13 +1,13 @@
 use num::{Complex, complex::ComplexFloat};
-const FC_MAX: u32 = 30000;
-const FC_MIN: u32 = 10;
+const FC_MAX: u32 = 20000;
+const FC_MIN: u32 = 20;
 use rand::Rng;
 use uuid::Uuid;
-const GAIN_MAX: f32 = 15.0;
+const GAIN_MAX: f32 = 0.0;
 const GAIN_MIN: f32 = -15.0;
 
 const Q_MAX: f32 = 5.0;
-const Q_MIN: f32 = 0.5;
+const Q_MIN: f32 = 1.4;
 
 use crate::TWO_PI;
 #[derive(Debug, Clone, Copy)]
@@ -58,7 +58,10 @@ impl FilterDesign {
 
         let gain_cb = rng.gen_range(GAIN_MIN..=GAIN_MAX) as f64;
         let q = rng.gen_range(Q_MIN..=Q_MAX) as f64;
-        let fc = rng.gen_range(FC_MIN..=FC_MAX) as f64;
+
+        let fc_alpha = ((rng.gen_range(0..=FC_MAX) as f64) / FC_MAX as f64) * f64::log2(FC_MAX as f64 / FC_MIN as f64);
+        let fc = FC_MIN as f64 * f64::powf(2.0, fc_alpha);
+
         FilterDesign::new(q, fc, gain_cb, sample_rate, FilterType::Bell)
     }
 
@@ -138,6 +141,21 @@ impl FilterDesign {
             b0: b0 / a0,
             b1: b1 / a0,
             b2: b2 / a0,
+        }
+    }
+}
+#[cfg(test)]
+mod test {
+    use crate::filter_design::{FC_MAX, FC_MIN};
+
+    use super::FilterDesign;
+
+    #[test]
+    fn test_freqs() {
+        for _ in 0..10 {
+            let filter = FilterDesign::new_random(48000.0);
+            assert!(filter.freq >= FC_MIN as f64);
+            assert!(filter.freq <= FC_MAX as f64);
         }
     }
 }

@@ -9,22 +9,19 @@ use nih_plug_egui::{
     create_egui_editor,
     egui::{self, Vec2},
     resizable_window::ResizableWindow,
-    widgets,
 };
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 
 #[allow(dead_code)]
 mod audio_processor;
 
-/// The time it takes for the peak meter to decay by 12 dB after switching to complete silence.
-const PEAK_METER_DECAY_MS: f64 = 150.0;
 /// This is mostly identical to the gain example, minus some fluff, and with a GUI.
 pub struct Audai {
     params: Arc<AudaiParams>,
-    /// Needed to normalize the peak meter's response based on the sample rate.
-    peak_meter_decay_weight: f32,
-    peak_meter: Arc<AtomicF32>,
+
     audio_processor: Option<AudioProcessor>,
+    rx: mpsc::Receiver<Commands>,
+    tx: mpsc::Sender<Commands>,
 }
 
 #[derive(Params)]
@@ -33,42 +30,18 @@ pub struct AudaiParams {
     /// restored.
     #[persist = "editor-state"]
     editor_state: Arc<EguiState>,
-
-    #[id = "gain"]
-    pub gain: FloatParam,
 }
 
 impl Default for Audai {
     fn default() -> Self {
-        Self {
-            params: Arc::new(AudaiParams::default()),
-            peak_meter_decay_weight: 1.0,
-            audio_processor: None,
-            peak_meter: Arc::new(AtomicF32::new(util::MINUS_INFINITY_DB)),
-        }
+        let (tx, rx) = mpsc::channel();
+        Self { params: Arc::new(AudaiParams::default()), audio_processor: None, tx, rx }
     }
 }
 
 impl Default for AudaiParams {
     fn default() -> Self {
-        Self {
-            editor_state: EguiState::from_size(800, 480),
-
-            // See the main gain example for more details
-            gain: FloatParam::new(
-                "Gain",
-                util::db_to_gain(0.0),
-                FloatRange::Skewed {
-                    min: util::db_to_gain(-30.0),
-                    max: util::db_to_gain(30.0),
-                    factor: FloatRange::gain_skew_factor(-30.0, 30.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(50.0))
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
-            .with_string_to_value(formatters::s2v_f32_gain_to_db()),
-        }
+        Self { editor_state: EguiState::from_size(800, 480) }
     }
 }
 
@@ -95,63 +68,10 @@ impl Plugin for Audai {
     const SAMPLE_ACCURATE_AUTOMATION: bool = true;
 
     type SysExMessage = ();
-    type BackgroundTask = ();
+    type BackgroundTask = Commands;
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
-    }
-
-    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        let params = self.params.clone();
-        let peak_meter = self.peak_meter.clone();
-        let egui_state = params.editor_state.clone();
-
-        create_egui_editor(
-            params.editor_state.clone(),
-            (),
-            |_, _| {},
-            move |egui_ctx, setter, _state| {
-                ResizableWindow::new("res-wind").min_size(Vec2::new(800.0, 480.0)).show(
-                    egui_ctx,
-                    egui_state.as_ref(),
-                    |ui| {
-                        ui.label("Gain");
-                        ui.add(widgets::ParamSlider::for_param(&params.gain, setter));
-
-                        ui.label("Also gain, but with a lame widget. Can't even render the value correctly!");
-                        // This is a simple naieve version of a parameter slider that's not aware of how
-                        // the parameters work
-                        ui.add(
-                            egui::widgets::Slider::from_get_set(-30.0..=30.0, |new_value| match new_value {
-                                Some(new_value_db) => {
-                                    let new_value = util::gain_to_db(new_value_db as f32);
-
-                                    setter.begin_set_parameter(&params.gain);
-                                    setter.set_parameter(&params.gain, new_value);
-                                    setter.end_set_parameter(&params.gain);
-
-                                    new_value_db
-                                }
-                                None => util::gain_to_db(params.gain.value()) as f64,
-                            })
-                            .suffix(" dB"),
-                        );
-
-                        // TODO: Add a proper custom widget instead of reusing a progress bar
-                        let peak_meter = util::gain_to_db(peak_meter.load(std::sync::atomic::Ordering::Relaxed));
-                        let peak_meter_text = if peak_meter > util::MINUS_INFINITY_DB {
-                            format!("{peak_meter:.1} dBFS")
-                        } else {
-                            String::from("-inf dBFS")
-                        };
-
-                        let peak_meter_normalized = (peak_meter + 60.0) / 60.0;
-                        ui.allocate_space(egui::Vec2::splat(2.0));
-                        ui.add(egui::widgets::ProgressBar::new(peak_meter_normalized).text(peak_meter_text));
-                    },
-                );
-            },
-        )
     }
 
     fn initialize(
@@ -160,9 +80,6 @@ impl Plugin for Audai {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
-        self.peak_meter_decay_weight =
-            0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
-
         self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
 
         true
@@ -177,31 +94,57 @@ impl Plugin for Audai {
         if let Some(ref mut processor) = self.audio_processor {
             processor.supply_audio(buffer, aux);
         }
-        for channel_samples in buffer.iter_samples() {
-            let mut amplitude = 0.0;
-            let num_samples = channel_samples.len();
 
-            let gain = self.params.gain.smoothed.next();
-            for sample in channel_samples {
-                *sample *= gain;
-                amplitude += *sample;
-            }
+        if let Ok(thing) = self.rx.try_recv() {
+            self.handle_command(thing);
+        }
 
-            // To save resources, a plugin can (and probably should!) only perform expensive
-            // calculations that are only displayed on the GUI while the GUI is open
-            if self.params.editor_state.is_open() {
-                amplitude = (amplitude / num_samples as f32).abs();
-                let current_peak_meter = self.peak_meter.load(std::sync::atomic::Ordering::Relaxed);
-                let new_peak_meter = if amplitude > current_peak_meter {
-                    amplitude
-                } else {
-                    current_peak_meter * self.peak_meter_decay_weight + amplitude * (1.0 - self.peak_meter_decay_weight)
-                };
+        ProcessStatus::Normal
+    }
 
-                self.peak_meter.store(new_peak_meter, std::sync::atomic::Ordering::Relaxed)
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
+        let params = self.params.clone();
+
+        let egui_state = params.editor_state.clone();
+
+        let transmitter = self.tx.clone();
+
+        create_egui_editor(
+            self.params.editor_state.clone(),
+            (),
+            |_, _| {},
+            move |egui_ctx, _setter, _state| {
+                ResizableWindow::new("res-wind").min_size(Vec2::new(800.0, 480.0)).show(
+                    egui_ctx,
+                    egui_state.as_ref(),
+                    |ui| {
+                        if ui.add(egui::Button::new("click me")).clicked() {
+                            let _ = transmitter.send(Commands::ClickedUI);
+                        }
+                    },
+                );
+            },
+        )
+    }
+}
+
+pub enum Commands {
+    ClickedUI,
+}
+
+impl Audai {
+    fn handle_command(&mut self, command: Commands) {
+        match command {
+            Commands::ClickedUI => {
+                self.regen_filters();
             }
         }
-        ProcessStatus::Normal
+    }
+
+    fn regen_filters(&mut self) {
+        if let Some(thing) = self.audio_processor.as_mut() {
+            thing.regen_filters();
+        }
     }
 }
 

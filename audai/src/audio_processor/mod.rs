@@ -94,8 +94,8 @@ impl AudioProcessor {
     }
 
     /// Supply audio to the audio processor.
-    pub fn supply_audio(&mut self, audio: &mut Buffer, _aux_inputs: &mut AuxiliaryBuffers) {
-        //self.push_audio_to_buffers(audio, aux_inputs);
+    pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+        self.push_audio_to_buffers(audio, aux_inputs);
 
         // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
         //self.compare_aux_with_audio();
@@ -114,24 +114,33 @@ impl AudioProcessor {
         }
     }
 
-    fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
-        // push the aux audio into the respective buffers.
+    pub(crate) fn regen_filters(&mut self) {
+        let channels = unsafe { self.audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2)) };
 
+        let chain = FilterChain::new_random_filters(
+            FILTERS_PER_CHAIN,
+            self.buffer_config.sample_rate as f64,
+            channels.get() as usize,
+        );
+
+        self.current_chain = Some(chain);
+    }
+
+    fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         for (i, aux) in aux_inputs.inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(&aux.as_slice_immutable().concat());
             }
         }
-        // push the "reference" audio into the audio buffers.
-        let mut mono_audio: Vec<f32> = vec![0.0; audio.samples()];
 
-        for channel_samples in audio.as_slice_immutable() {
-            for (i, sample) in channel_samples.iter().enumerate() {
-                mono_audio[i] += *sample;
+        for channel_samples in audio.iter_samples() {
+            let mut avg: f32 = 0.0;
+            let length = channel_samples.len();
+            for sample in channel_samples {
+                avg += *sample;
             }
+            self.ref_audio_mono_buffer.push_back(avg / length as f32);
         }
-
-        self.ref_audio_mono_buffer.extend_from_slice(&mono_audio);
     }
 
     fn compare_aux_with_audio(&mut self) {

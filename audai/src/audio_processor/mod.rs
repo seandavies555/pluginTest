@@ -62,15 +62,15 @@ impl AudioProcessor {
         let channels = unsafe { audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2)) };
 
         for _ in 0..CHAINS_PER_GENERATION {
-            let mut filters: Vec<Filter> = Default::default();
-            for _ in 0..FILTERS_PER_CHAIN {
-                let filter_design = FilterDesign::new_random(buffer_config.sample_rate as f64);
+            let chain = FilterChain::new_random_filters(
+                FILTERS_PER_CHAIN,
+                buffer_config.sample_rate as f64,
+                channels.get() as usize,
+            );
 
-                let filter = Filter::new_from_existing_design(filter_design, channels.into());
-                filters.push(filter);
-                let _ = filter_pool.insert(filter_design.id, filter_design);
+            for filter in chain.get_filters() {
+                let _ = filter_pool.insert(filter.design.id, filter.design);
             }
-            let chain = FilterChain { id: Uuid::new_v4(), filters };
 
             chain_pool.insert(chain.id, chain);
         }
@@ -182,8 +182,6 @@ impl AudioProcessor {
         }
 
         ref_avg /= spectrum_db_ref.len() as f64;
-
-        // we need to rescale our aux spectrum to have the same average value.
 
         for spectrum in spectrii.iter_mut() {
             let mut avg = 0.0;

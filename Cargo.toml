@@ -1,5 +1,5 @@
 [workspace]
-members = ["audai", "gain_gui_egui", "rust_dsp", "xtask"]
+members = ["audai", "rust_dsp", "xtask"]
 resolver = "2"
 
 [workspace.lints.rust]
@@ -92,8 +92,7 @@ atomic_float = "0.1"
 uuid = { version = "1.10.0", features = ["v4"] }
 rand = { version =  "0.8.5" }
 circular-buffer = { version = "0.1.7" }
-dasp = { version = "0.11.0" }
+
 realfft = { version = "3.4.0" }
-flexi_logger = "0.27.2"
-log-panics = { version = "2.0.0", features = ["with-backtrace"] }
+
 num = { version = "0.4.3" }

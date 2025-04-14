@@ -17,8 +17,5 @@ parking_lot.workspace = true
 uuid.workspace = true
 rand.workspace = true
 circular-buffer.workspace = true
-dasp.workspace = true
 realfft.workspace = true
-flexi_logger = { workspace = true, features = ["async", "compress"] }
-log-panics.workspace = true
 rust_dsp = { path = "../rust_dsp" }

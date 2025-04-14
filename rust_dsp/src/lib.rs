@@ -7,7 +7,7 @@ const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
 
 #[derive(Debug, Clone)]
 pub struct Filter {
-    filter_design: FilterDesign,
+    pub design: FilterDesign,
 
     channel_taps: Vec<FilterTaps>,
 }
@@ -38,7 +38,7 @@ impl Filter {
             channel_taps.push(FilterTaps::new());
         }
 
-        Self { channel_taps, filter_design: FilterDesign::new(q, freq, gain, sample_rate, filter_type) }
+        Self { channel_taps, design: FilterDesign::new(q, freq, gain, sample_rate, filter_type) }
     }
 
     pub fn new_from_existing_design(filter_design: FilterDesign, channels: u32) -> Self {
@@ -47,7 +47,7 @@ impl Filter {
             channel_taps.push(FilterTaps::new());
         }
 
-        Self { filter_design, channel_taps }
+        Self { design: filter_design, channel_taps }
     }
 
     pub fn supply_sample(&mut self, sample: f64, channel: usize) -> f64 {
@@ -63,9 +63,9 @@ impl Filter {
             }
         };
 
-        let y0 = self.filter_design.b0 * sample + self.filter_design.b1 * taps.x1 + self.filter_design.b2 * taps.x2
-            - self.filter_design.a1 * taps.y1
-            - self.filter_design.a2 * taps.y2;
+        let y0 = self.design.b0 * sample + self.design.b1 * taps.x1 + self.design.b2 * taps.x2
+            - self.design.a1 * taps.y1
+            - self.design.a2 * taps.y2;
         taps.x2 = taps.x1;
         taps.x1 = sample;
 
@@ -74,7 +74,7 @@ impl Filter {
         y0
     }
     pub fn get_response_at_f(&self, freq: f64) -> f64 {
-        self.filter_design.get_response_at_f(freq)
+        self.design.get_response_at_f(freq)
     }
 }
 

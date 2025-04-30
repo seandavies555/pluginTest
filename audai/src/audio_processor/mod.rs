@@ -1,6 +1,5 @@
 use chain::FilterChain;
-use circular_buffer::CircularBuffer;
-use data_cleaning::apply_window;
+use circular_buffer::{CircularBuffer, Iter};
 
 use nih_plug::prelude::*;
 use realfft::{RealFftPlanner, num_complex::ComplexFloat};
@@ -9,21 +8,20 @@ use rust_dsp::{
     filter_design::{FilterDesign, FilterType},
 };
 
-use std::collections::HashMap;
+use std::{collections::HashMap, f32};
 use uuid::Uuid;
 
 pub mod chain;
 
-mod data_cleaning;
-
 const FILTERS_PER_CHAIN: usize = 5;
-const WINDOW_SIZE: usize = 1024;
+
 const CHAINS_PER_GENERATION: usize = 20;
-const DELAY_LOOPBACK_SAMPLES: usize = 0;
+const TWO_PI: f32 = f32::consts::PI * 2.0;
 const CIRCULAR_BUFFER_SIZE: usize = 48000 * 10;
 
 pub struct AudioProcessor {
     /// Contains all filters that can be made part of a chain.
+    #[allow(dead_code)]
     filter_pool: HashMap<Uuid, FilterDesign>,
 
     /// Contains the audio from the microphones.
@@ -33,6 +31,7 @@ pub struct AudioProcessor {
     ref_audio_mono_buffer: Box<circular_buffer::CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
 
     /// Contains all chains currently in use.
+    #[allow(dead_code)]
     chain_pool: HashMap<Uuid, FilterChain>,
 
     /// Contains the currently being applied filter chain.
@@ -142,7 +141,7 @@ impl AudioProcessor {
             self.ref_audio_mono_buffer.push_back(avg / length as f32);
         }
     }
-
+    #[allow(dead_code)]
     fn compare_aux_with_audio(&mut self) {
         // make a planner
         let mut planner = RealFftPlanner::<f32>::new();
@@ -224,7 +223,21 @@ impl AudioProcessor {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct FreqValue {
     pub freq: f32,
     pub value: f32,
+}
+
+// hann/hanning window.
+pub fn apply_window(iterator: Iter<f32>) -> Vec<f32> {
+    let length = iterator.len();
+    let mut windowed = Vec::with_capacity(length);
+
+    for (i, value) in iterator.enumerate() {
+        let thing = 1.0 - f32::cos(TWO_PI * i as f32 / length as f32);
+        windowed.push(value * thing);
+    }
+
+    windowed
 }

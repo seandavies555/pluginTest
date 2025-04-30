@@ -12,7 +12,6 @@ use nih_plug_egui::{
 };
 use std::sync::{Arc, mpsc};
 
-#[allow(dead_code)]
 mod audio_processor;
 
 /// This is mostly identical to the gain example, minus some fluff, and with a GUI.

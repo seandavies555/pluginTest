@@ -9,10 +9,6 @@ pub struct FilterChain {
 }
 
 impl FilterChain {
-    pub fn new_with_filters(filters: Vec<Filter>) -> Self {
-        Self { id: Uuid::new_v4(), filters }
-    }
-
     pub fn new_random_filters(no_filters: usize, sample_rate: f64, channels: usize) -> Self {
         let mut filters: Vec<Filter> = Default::default();
         for _ in 0..no_filters {

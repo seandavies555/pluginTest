@@ -5,8 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [lib]
-# The `lib` artifact is needed for the standalone target
-crate-type = ["cdylib", "lib"]
+crate-type = ["cdylib"]
 
 [lints]
 workspace = true

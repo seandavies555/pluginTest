@@ -6,8 +6,8 @@ use circular_buffer::{CircularBuffer, Iter};
 use nih_plug::prelude::*;
 use realfft::RealFftPlanner;
 use realfft::num_complex::ComplexFloat;
-use rust_dsp::Filter;
-use rust_dsp::filter_design::{FilterDesign, FilterType};
+use rust_dsp::filter::Filter;
+use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
 use uuid::Uuid;
 
 pub mod chain;

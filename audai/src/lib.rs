@@ -9,21 +9,27 @@ use nih_plug_egui::{EguiState, create_egui_editor};
 
 mod audio_processor;
 
-/// This is mostly identical to the gain example, minus some fluff, and with a GUI.
+pub enum Commands {
+    ClickedUI,
+}
+#[derive(Params)]
+pub struct AudaiParams {
+    #[persist = "editor-state"]
+    editor_state: Arc<EguiState>,
+}
+
+impl Default for AudaiParams {
+    fn default() -> Self {
+        Self { editor_state: EguiState::from_size(800, 480) }
+    }
+}
+
 pub struct Audai {
     params: Arc<AudaiParams>,
 
     audio_processor: Option<AudioProcessor>,
     rx: mpsc::Receiver<Commands>,
     tx: mpsc::Sender<Commands>,
-}
-
-#[derive(Params)]
-pub struct AudaiParams {
-    /// The editor state, saved together with the parameter state so the custom scaling can be
-    /// restored.
-    #[persist = "editor-state"]
-    editor_state: Arc<EguiState>,
 }
 
 impl Default for Audai {
@@ -33,9 +39,19 @@ impl Default for Audai {
     }
 }
 
-impl Default for AudaiParams {
-    fn default() -> Self {
-        Self { editor_state: EguiState::from_size(800, 480) }
+impl Audai {
+    fn handle_command(&mut self, command: Commands) {
+        match command {
+            Commands::ClickedUI => {
+                self.regen_filters();
+            }
+        }
+    }
+
+    fn regen_filters(&mut self) {
+        if let Some(thing) = self.audio_processor.as_mut() {
+            thing.regen_filters();
+        }
     }
 }
 
@@ -43,7 +59,7 @@ impl Plugin for Audai {
     const NAME: &'static str = "Audai";
     const VENDOR: &'static str = "Sean Davies";
     const URL: &'static str = "https://youtu.be/dQw4w9WgXcQ";
-    const EMAIL: &'static str = "email@email.com";
+    const EMAIL: &'static str = "seandavies555@gmail.com";
 
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
@@ -62,7 +78,7 @@ impl Plugin for Audai {
     const SAMPLE_ACCURATE_AUTOMATION: bool = true;
 
     type SysExMessage = ();
-    type BackgroundTask = Commands;
+    type BackgroundTask = ();
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
@@ -122,26 +138,6 @@ impl Plugin for Audai {
     }
 }
 
-pub enum Commands {
-    ClickedUI,
-}
-
-impl Audai {
-    fn handle_command(&mut self, command: Commands) {
-        match command {
-            Commands::ClickedUI => {
-                self.regen_filters();
-            }
-        }
-    }
-
-    fn regen_filters(&mut self) {
-        if let Some(thing) = self.audio_processor.as_mut() {
-            thing.regen_filters();
-        }
-    }
-}
-
 impl ClapPlugin for Audai {
     const CLAP_ID: &'static str = "com.sean-davies.audai";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("audai");
@@ -153,7 +149,8 @@ impl ClapPlugin for Audai {
 
 impl Vst3Plugin for Audai {
     const VST3_CLASS_ID: [u8; 16] = *b"AudaiAudai000000";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
 nih_export_clap!(Audai);

@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 #[derive(Debug, Default, Clone)]
 pub struct FilterChain {
+    #[allow(dead_code)]
     pub id: Uuid,
 
     pub filters: Vec<Filter>,
@@ -21,7 +22,7 @@ impl FilterChain {
 
         Self { id: Uuid::new_v4(), filters }
     }
-
+    #[allow(dead_code)]
     pub fn get_filters(&self) -> Vec<Filter> {
         self.filters.clone()
     }

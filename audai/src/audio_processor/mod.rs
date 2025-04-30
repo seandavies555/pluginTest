@@ -14,6 +14,7 @@ pub mod chain;
 
 const FILTERS_PER_CHAIN: usize = 5;
 
+#[allow(dead_code)]
 const CHAINS_PER_GENERATION: usize = 20;
 const TWO_PI: f32 = f32::consts::PI * 2.0;
 const CIRCULAR_BUFFER_SIZE: usize = 48000 * 10;
@@ -46,45 +47,34 @@ pub struct AudioProcessor {
 impl AudioProcessor {
     /// Create a new `AudioProcessor`.
     pub fn new(audio_io_layout: AudioIOLayout, buffer_config: BufferConfig) -> Self {
-        let mut filter_pool = HashMap::default();
         let mut aux_circular_buffers = vec![];
-
-        let mut chain_pool = HashMap::default();
 
         if let Some(aux_inputs) = audio_io_layout.aux_input_ports.first() {
             for _ in 0..aux_inputs.get() {
                 aux_circular_buffers.push(CircularBuffer::boxed());
             }
         }
+        // We should maybe assert we have the same number of input and output channels.
+        let input_channels = audio_io_layout.main_input_channels.map_or(2, |v| v.get());
 
-        let channels = unsafe { audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2)) };
-
-        for _ in 0..CHAINS_PER_GENERATION {
-            let chain = FilterChain::new_random_filters(
-                FILTERS_PER_CHAIN,
+        // Just something so that we know its working.
+        let initial_chain = FilterChain {
+            id: Uuid::new_v4(),
+            filters: Vec::from([Filter::new(
+                0.7,
+                1000.0,
+                -20.0,
                 buffer_config.sample_rate as f64,
-                channels.get() as usize,
-            );
-
-            for filter in chain.get_filters() {
-                let _ = filter_pool.insert(filter.design.id, filter.design);
-            }
-
-            chain_pool.insert(chain.id, chain);
-        }
-
-        let mut initial_filters = Vec::new();
-
-        let filter_design_1 = FilterDesign::new(0.7, 1000.0, -20.0, buffer_config.sample_rate as f64, FilterType::Bell);
-        let filter1 = Filter::new_from_existing_design(filter_design_1, 2);
-        initial_filters.push(filter1);
-        let initial_chain = FilterChain { id: Uuid::new_v4(), filters: initial_filters };
+                FilterType::Bell,
+                input_channels as _,
+            )]),
+        };
 
         Self {
-            filter_pool,
+            filter_pool: HashMap::default(),
             aux_circular_buffers,
             ref_audio_mono_buffer: CircularBuffer::boxed(),
-            chain_pool,
+            chain_pool: HashMap::default(),
             current_chain: Some(initial_chain),
             audio_io_layout,
             buffer_config,
@@ -95,10 +85,11 @@ impl AudioProcessor {
     pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         self.push_audio_to_buffers(audio, aux_inputs);
 
-        // Generate a score for the currently active chain based on how well the aux inputs match the previous audio
-        // outputted. self.compare_aux_with_audio();
+        // Generate a score for the currently active chain based on how well the aux inputs match
+        // the previous audio outputted.
+        self.compare_aux_with_audio();
 
-        // // Apply the currently active chain to the audio.
+        // Apply the currently active chain to the audio.
         self.apply_current_filters_to_audio(audio);
     }
 
@@ -113,7 +104,9 @@ impl AudioProcessor {
     }
 
     pub(crate) fn regen_filters(&mut self) {
-        let channels = unsafe { self.audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2)) };
+        let channels = unsafe {
+            self.audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2))
+        };
 
         let chain = FilterChain::new_random_filters(
             FILTERS_PER_CHAIN,
@@ -140,11 +133,11 @@ impl AudioProcessor {
             self.ref_audio_mono_buffer.push_back(avg / length as f32);
         }
     }
-    #[allow(dead_code)]
+
     fn compare_aux_with_audio(&mut self) {
         // make a planner
         let mut planner = RealFftPlanner::<f32>::new();
-        let planned_fft = planner.plan_fft_forward(48000);
+        let planned_fft = planner.plan_fft_forward(self.buffer_config.sample_rate as _);
 
         let mut spectrii = Vec::new();
 

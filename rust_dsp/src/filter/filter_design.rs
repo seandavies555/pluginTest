@@ -1,30 +1,43 @@
 use num::Complex;
 use num::complex::ComplexFloat;
-const FC_MAX: u32 = 20000;
-const FC_MIN: u32 = 20;
 use rand::Rng;
 use uuid::Uuid;
+
+/// Maximum frequency a bell filter should have as its Fc
+const FC_MAX: u32 = 20000;
+/// Minimum frequency a bell filter should have as its Fc
+const FC_MIN: u32 = 20;
+
+/// Max bell filter gain.
 const GAIN_MAX: f32 = 0.0;
+/// Min bell filter gain.
 const GAIN_MIN: f32 = -15.0;
 
+/// Max bell filter Q.
 const Q_MAX: f32 = 5.0;
+/// Min bell filter Q.
 const Q_MIN: f32 = 1.4;
 
 use crate::TWO_PI;
+
+/// Contains all design characteristics for a filter, along with the coefficients for a bi quad.
 #[derive(Debug, Clone, Copy)]
 pub struct FilterDesign {
+    /// Unique ID of the filter design.
     pub id: Uuid,
     pub q: f64,
     pub freq: f64,
     pub sample_rate: f64,
     pub gain: f64,
     pub filter_type: FilterType,
-    pub a0: f64,
-    pub a1: f64,
-    pub a2: f64,
+    /// The following are the filter coefficients. a0 is always 1, B correspond to inputs, and A to
+    /// previous outputs.
     pub b0: f64,
     pub b1: f64,
     pub b2: f64,
+    pub a0: f64,
+    pub a1: f64,
+    pub a2: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -54,19 +67,24 @@ impl FilterDesign {
 }
 
 impl FilterDesign {
+    /// Generate a new random bell filter using the given sample rate.
+    /// Q will be between `Q_MAX` and `Q_MIN`, gain between `GAIN_MAX` and `GAIN_MIN` and Fc between
+    /// `FC_MAX` and `FC_MIN`. Fc is generated such that each octave has an equal chance of
+    /// being chosen, rather than each frequency, preventing Fc from always being very high.
     pub fn new_random(sample_rate: f64) -> Self {
         let mut rng = rand::rng();
 
         let gain_cb = rng.random_range(GAIN_MIN..=GAIN_MAX) as f64;
         let q = rng.random_range(Q_MIN..=Q_MAX) as f64;
 
-        let fc_alpha =
-            ((rng.random_range(0..=FC_MAX) as f64) / FC_MAX as f64) * f64::log2(FC_MAX as f64 / FC_MIN as f64);
+        let fc_alpha = ((rng.random_range(0..=FC_MAX) as f64) / FC_MAX as f64)
+            * f64::log2(FC_MAX as f64 / FC_MIN as f64);
         let fc = FC_MIN as f64 * f64::powf(2.0, fc_alpha);
 
         FilterDesign::new(q, fc, gain_cb, sample_rate, FilterType::Bell)
     }
 
+    /// Create a new filter design.
     pub fn new(q: f64, freq: f64, gain: f64, sample_rate: f64, filter_type: FilterType) -> Self {
         let a: f64 = f64::powf(10.0, gain / 40.0);
         let omega: f64 = (TWO_PI * freq) / sample_rate;

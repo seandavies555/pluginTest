@@ -18,7 +18,14 @@ mod low_pass {
         let filter_q = 2.0;
         let sine_freq = 10.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowPass, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::LowPass,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -42,7 +49,14 @@ mod low_pass {
         let filter_q = 2.0;
         let sine_freq = 5000.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowPass, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::LowPass,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -69,7 +83,14 @@ mod high_pass {
         let filter_q = 2.0;
         let sine_freq = 10.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighPass, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::HighPass,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -92,7 +113,14 @@ mod high_pass {
         let filter_q = 2.0;
         let sine_freq = 5000.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighPass, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::HighPass,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -118,7 +146,14 @@ mod low_shelf {
         let filter_q = 2.0;
         let sine_freq = 10.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowShelf, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::LowShelf,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -144,7 +179,14 @@ mod low_shelf {
         let filter_q = 2.0;
         let sine_freq = 5000.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::LowShelf, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::LowShelf,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -172,7 +214,14 @@ mod high_shelf {
         let filter_q = 2.0;
         let sine_freq = 1000.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighShelf, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::HighShelf,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -198,7 +247,14 @@ mod high_shelf {
         let filter_q = 2.0;
         let sine_freq = 50.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::HighShelf, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::HighShelf,
+            CHANNELS,
+        );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
         let mut outputs: Vec<f64> = Vec::new();
@@ -225,7 +281,14 @@ mod bell {
         let filter_freq = 1000.0;
         let filter_q = 2.0;
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::Bell,
+            CHANNELS,
+        );
 
         let mut silence = Vec::new();
         for _i in 0..1000 {
@@ -249,7 +312,14 @@ mod bell {
 
         let inputs = generate_sine_wave(1000, filter_freq, sample_rate as u32);
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::Bell,
+            CHANNELS,
+        );
 
         let mut outputs: Vec<f64> = Vec::new();
 
@@ -277,7 +347,14 @@ mod bell {
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
 
-        let mut filter = Filter::new(filter_q, filter_freq, filter_gain, sample_rate, FilterType::Bell, CHANNELS);
+        let mut filter = Filter::new(
+            filter_q,
+            filter_freq,
+            filter_gain,
+            sample_rate,
+            FilterType::Bell,
+            CHANNELS,
+        );
 
         let mut outputs: Vec<f64> = Vec::new();
 

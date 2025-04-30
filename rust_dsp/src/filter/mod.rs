@@ -1,36 +1,23 @@
 use filter_design::{FilterDesign, FilterType};
+pub mod filter_design;
 #[cfg(test)]
 mod tests;
-
-pub mod filter_design;
 #[derive(Debug, Clone)]
 pub struct Filter {
-    pub design: FilterDesign,
+    design: FilterDesign,
 
     channel_taps: Vec<FilterTaps>,
 }
-#[derive(Debug, Clone, Copy)]
-pub struct FilterTaps {
-    x1: f64,
-    x2: f64,
-    y1: f64,
-    y2: f64,
-}
-
-impl Default for FilterTaps {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl FilterTaps {
-    pub fn new() -> Self {
-        Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
-    }
-}
 
 impl Filter {
-    pub fn new(q: f64, freq: f64, gain: f64, sample_rate: f64, filter_type: FilterType, channels: usize) -> Self {
+    pub fn new(
+        q: f64,
+        freq: f64,
+        gain: f64,
+        sample_rate: f64,
+        filter_type: FilterType,
+        channels: usize,
+    ) -> Self {
         let mut channel_taps = Vec::new();
         for _ in 0..channels {
             channel_taps.push(FilterTaps::new());
@@ -39,6 +26,7 @@ impl Filter {
         Self { channel_taps, design: FilterDesign::new(q, freq, gain, sample_rate, filter_type) }
     }
 
+    /// Create a new filter that uses an existing `FilterDesign`.
     pub fn new_from_existing_design(filter_design: FilterDesign, channels: u32) -> Self {
         let mut channel_taps = Vec::new();
         for _ in 0..channels {
@@ -48,6 +36,8 @@ impl Filter {
         Self { design: filter_design, channel_taps }
     }
 
+    /// Suppply a sample to the filter on a given channel, will return the output value of the
+    /// filter.
     pub fn supply_sample(&mut self, sample: f64, channel: usize) -> f64 {
         let taps = match self.channel_taps.get_mut(channel) {
             Some(taps) => taps,
@@ -71,7 +61,33 @@ impl Filter {
         taps.y1 = y0;
         y0
     }
+
+    pub fn design(&self) -> &FilterDesign {
+        &self.design
+    }
+
+    /// Get the magnitude in dB of the frequency response at the requested frequency.
     pub fn get_response_at_f(&self, freq: f64) -> f64 {
         self.design.get_response_at_f(freq)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FilterTaps {
+    x1: f64,
+    x2: f64,
+    y1: f64,
+    y2: f64,
+}
+
+impl Default for FilterTaps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FilterTaps {
+    pub fn new() -> Self {
+        Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
     }
 }

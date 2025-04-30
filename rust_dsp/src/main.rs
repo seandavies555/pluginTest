@@ -11,7 +11,8 @@ const LENGTH_SECONDS: f64 = 1.0 / 25.0;
 pub fn main() {
     let mut filter = Filter::new(TEST_Q, TEST_FREQ, TEST_GAIN, SAMPLE_RATE, FilterType::Bell, 1);
 
-    let mut values = generate_sine_wave_samples((LENGTH_SECONDS * SAMPLE_RATE) as usize, TEST_FREQ, SAMPLE_RATE);
+    let mut values =
+        generate_sine_wave_samples((LENGTH_SECONDS * SAMPLE_RATE) as usize, TEST_FREQ, SAMPLE_RATE);
 
     for value in values.iter_mut() {
         *value = filter.supply_sample(*value, 0);

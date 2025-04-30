@@ -2,6 +2,7 @@
 name = "audai"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 
 [lib]
 # The `lib` artifact is needed for the standalone target

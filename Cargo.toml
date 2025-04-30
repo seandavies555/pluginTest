@@ -75,15 +75,13 @@ used_underscore_binding = "allow"
 wildcard_imports = "allow"
 
 [workspace.dependencies]
+atomic_float = "1.1.0"
+circular-buffer = { version = "1.1.0" }
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
 nih_plug_egui =  { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
 nih_plug_xtask = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
-parking_lot = "0.12.3"
-atomic_float = "0.1"
-uuid = { version = "1.10.0", features = ["v4"] }
-rand = { version =  "0.8.5" }
-circular-buffer = { version = "0.1.7" }
-
-realfft = { version = "3.4.0" }
-
 num = { version = "0.4.3" }
+parking_lot = "0.12.3"
+rand = { version =  "0.9.1" }
+realfft = { version = "3.4.0" }
+uuid = { version = "1.16.0", features = ["v4"] }

@@ -55,12 +55,13 @@ impl FilterDesign {
 
 impl FilterDesign {
     pub fn new_random(sample_rate: f64) -> Self {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
 
-        let gain_cb = rng.gen_range(GAIN_MIN..=GAIN_MAX) as f64;
-        let q = rng.gen_range(Q_MIN..=Q_MAX) as f64;
+        let gain_cb = rng.random_range(GAIN_MIN..=GAIN_MAX) as f64;
+        let q = rng.random_range(Q_MIN..=Q_MAX) as f64;
 
-        let fc_alpha = ((rng.gen_range(0..=FC_MAX) as f64) / FC_MAX as f64) * f64::log2(FC_MAX as f64 / FC_MIN as f64);
+        let fc_alpha =
+            ((rng.random_range(0..=FC_MAX) as f64) / FC_MAX as f64) * f64::log2(FC_MAX as f64 / FC_MIN as f64);
         let fc = FC_MIN as f64 * f64::powf(2.0, fc_alpha);
 
         FilterDesign::new(q, fc, gain_cb, sample_rate, FilterType::Bell)

@@ -32,3 +32,6 @@ jobs:
 
       - name: Test
         run: cargo test
+
+      - name: Audit
+        run: cargo audit

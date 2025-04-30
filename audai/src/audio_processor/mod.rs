@@ -1,14 +1,13 @@
+use std::collections::HashMap;
+use std::f32;
+
 use chain::FilterChain;
 use circular_buffer::{CircularBuffer, Iter};
-
 use nih_plug::prelude::*;
-use realfft::{RealFftPlanner, num_complex::ComplexFloat};
-use rust_dsp::{
-    Filter,
-    filter_design::{FilterDesign, FilterType},
-};
-
-use std::{collections::HashMap, f32};
+use realfft::RealFftPlanner;
+use realfft::num_complex::ComplexFloat;
+use rust_dsp::Filter;
+use rust_dsp::filter_design::{FilterDesign, FilterType};
 use uuid::Uuid;
 
 pub mod chain;
@@ -96,8 +95,8 @@ impl AudioProcessor {
     pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         self.push_audio_to_buffers(audio, aux_inputs);
 
-        // Generate a score for the currently active chain based on how well the aux inputs match the previous audio outputted.
-        //self.compare_aux_with_audio();
+        // Generate a score for the currently active chain based on how well the aux inputs match the previous audio
+        // outputted. self.compare_aux_with_audio();
 
         // // Apply the currently active chain to the audio.
         self.apply_current_filters_to_audio(audio);

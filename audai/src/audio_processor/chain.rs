@@ -1,4 +1,5 @@
-use rust_dsp::{Filter, filter_design::FilterDesign};
+use rust_dsp::Filter;
+use rust_dsp::filter_design::FilterDesign;
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone)]

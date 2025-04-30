@@ -1,16 +1,11 @@
-use audio_processor::AudioProcessor;
+use std::sync::{Arc, mpsc};
 
+use audio_processor::AudioProcessor;
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-
-use nih_plug_egui::EguiState;
-
-use nih_plug_egui::{
-    create_egui_editor,
-    egui::{self, Vec2},
-    resizable_window::ResizableWindow,
-};
-use std::sync::{Arc, mpsc};
+use nih_plug_egui::egui::{self, Vec2};
+use nih_plug_egui::resizable_window::ResizableWindow;
+use nih_plug_egui::{EguiState, create_egui_editor};
 
 mod audio_processor;
 

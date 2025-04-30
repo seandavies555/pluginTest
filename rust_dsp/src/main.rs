@@ -1,5 +1,5 @@
-use rust_dsp::generate_sine_wave_samples;
-use rust_dsp::{Filter, fft_audio, filter_design::FilterType};
+use rust_dsp::filter_design::FilterType;
+use rust_dsp::{Filter, fft_audio, generate_sine_wave_samples};
 
 pub fn main() {
     let test_freq: f64 = 1000.0;

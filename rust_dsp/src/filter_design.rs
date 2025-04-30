@@ -1,4 +1,5 @@
-use num::{Complex, complex::ComplexFloat};
+use num::Complex;
+use num::complex::ComplexFloat;
 const FC_MAX: u32 = 20000;
 const FC_MIN: u32 = 20;
 use rand::Rng;
@@ -146,9 +147,8 @@ impl FilterDesign {
 }
 #[cfg(test)]
 mod test {
-    use crate::filter_design::{FC_MAX, FC_MIN};
-
     use super::FilterDesign;
+    use crate::filter_design::{FC_MAX, FC_MIN};
 
     #[test]
     fn test_freqs() {

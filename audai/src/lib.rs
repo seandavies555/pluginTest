@@ -102,7 +102,8 @@ impl Plugin for Audai {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(ref mut processor) = self.audio_processor {
-            processor.supply_audio(buffer, aux);
+            let diff = processor.supply_audio(buffer, aux);
+            println!("dat boi is {diff}dB");
         }
 
         if let Ok(thing) = self.rx.try_recv() {

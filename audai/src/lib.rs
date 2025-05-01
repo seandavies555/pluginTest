@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 
 use audio_processor::AudioProcessor;
@@ -30,12 +31,19 @@ pub struct Audai {
     audio_processor: Option<AudioProcessor>,
     rx: mpsc::Receiver<Commands>,
     tx: mpsc::Sender<Commands>,
+    diff: Arc<AtomicF32>,
 }
 
 impl Default for Audai {
     fn default() -> Self {
         let (tx, rx) = mpsc::channel();
-        Self { params: Arc::new(AudaiParams::default()), audio_processor: None, tx, rx }
+        Self {
+            params: Arc::new(AudaiParams::default()),
+            audio_processor: None,
+            tx,
+            rx,
+            diff: Arc::new(AtomicF32::new(0.0)),
+        }
     }
 }
 
@@ -103,7 +111,7 @@ impl Plugin for Audai {
     ) -> ProcessStatus {
         if let Some(ref mut processor) = self.audio_processor {
             let diff = processor.supply_audio(buffer, aux);
-            println!("dat boi is {diff}dB");
+            self.diff.store(diff, Ordering::Relaxed);
         }
 
         if let Ok(thing) = self.rx.try_recv() {
@@ -117,7 +125,7 @@ impl Plugin for Audai {
         let params = self.params.clone();
 
         let egui_state = params.editor_state.clone();
-
+        let diff = self.diff.clone();
         let transmitter = self.tx.clone();
 
         create_egui_editor(
@@ -132,6 +140,8 @@ impl Plugin for Audai {
                         if ui.add(egui::Button::new("click me")).clicked() {
                             let _ = transmitter.send(Commands::ClickedUI);
                         }
+                        let diff_value = diff.load(Ordering::Relaxed);
+                        ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
                     },
                 );
             },

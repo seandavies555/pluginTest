@@ -75,11 +75,13 @@ impl Plugin for Audai {
         AudioIOLayout {
             main_input_channels: NonZeroU32::new(2),
             main_output_channels: NonZeroU32::new(2),
+            aux_input_ports: &[new_nonzero_u32(2)],
             ..AudioIOLayout::const_default()
         },
         AudioIOLayout {
             main_input_channels: NonZeroU32::new(1),
             main_output_channels: NonZeroU32::new(1),
+            aux_input_ports: &[new_nonzero_u32(1)],
             ..AudioIOLayout::const_default()
         },
     ];
@@ -110,8 +112,9 @@ impl Plugin for Audai {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(ref mut processor) = self.audio_processor {
-            let diff = processor.supply_audio(buffer, aux);
-            self.diff.store(diff, Ordering::Relaxed);
+            if let Some(diff) = processor.supply_audio(buffer, aux) {
+                self.diff.store(diff, Ordering::Relaxed);
+            }
         }
 
         if let Ok(thing) = self.rx.try_recv() {

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::f32;
 use std::sync::Arc;
+use std::time::Instant;
 
 use chain::FilterChain;
 use circular_buffer::{CircularBuffer, Iter};
@@ -18,7 +19,7 @@ const FILTERS_PER_CHAIN: usize = 5;
 #[allow(dead_code)]
 const CHAINS_PER_GENERATION: usize = 20;
 const TWO_PI: f32 = f32::consts::PI * 2.0;
-const CIRCULAR_BUFFER_SIZE: usize = 48000 * 10;
+const CIRCULAR_BUFFER_SIZE: usize = 44100;
 
 pub struct AudioProcessor {
     /// Contains all filters that can be made part of a chain.
@@ -43,6 +44,8 @@ pub struct AudioProcessor {
 
     /// Current buffer config.
     buffer_config: BufferConfig,
+
+    counter: u32,
 }
 
 impl AudioProcessor {
@@ -79,16 +82,27 @@ impl AudioProcessor {
             current_chain: Some(initial_chain),
             audio_io_layout,
             buffer_config,
+            counter: 0,
         }
     }
 
     /// Supply audio to the audio processor.
-    pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) -> f32 {
+    pub fn supply_audio(
+        &mut self,
+        audio: &mut Buffer,
+        aux_inputs: &mut AuxiliaryBuffers,
+    ) -> Option<f32> {
         self.push_audio_to_buffers(audio, aux_inputs);
+        self.counter += 1;
 
         // Generate a score for the currently active chain based on how well the aux inputs match
         // the previous audio outputted.
-        let result = self.compare_aux_with_audio();
+        let result = match self.counter % 128 == 0 {
+            true => Some(self.compare_aux_with_audio()),
+            false => None,
+        };
+
+        // let result = 1.0;
 
         // Apply the currently active chain to the audio.
         self.apply_current_filters_to_audio(audio);
@@ -121,9 +135,29 @@ impl AudioProcessor {
     }
 
     fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
-        for (i, aux) in aux_inputs.inputs.iter().enumerate() {
+        if self.counter % 128 == 0 {
+            let thing = aux_inputs.inputs.len();
+            nih_log!("aux inputs length is {thing}");
+            for (i, thing) in aux_inputs.inputs.iter_mut().enumerate() {
+                let channels = thing.channels();
+                let samples = thing.samples();
+                nih_log!(
+                    "aux input {i} has {channels} channels and {samples} samples per channels"
+                );
+                for (j, channel_samples) in thing.iter_samples().enumerate() {
+                    let length = channel_samples.len();
+                    nih_log!("length of channel samples for {j} is {length}");
+                }
+            }
+        }
+        for (i, aux) in aux_inputs.inputs.iter_mut().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
-                aux_buffer.extend_from_slice(&aux.as_slice_immutable().concat());
+                for channel_samples in aux.iter_samples() {
+                    for sample in channel_samples {
+                        // TODO, extremely wrong
+                        aux_buffer.extend_from_slice(&[*sample]);
+                    }
+                }
             }
         }
 
@@ -145,7 +179,8 @@ impl AudioProcessor {
         let mut windowed_values = apply_window(stuff);
         let fs = self.buffer_config.sample_rate;
         let mut spectrum = planned_fft.make_output_vec();
-        planned_fft.process(&mut windowed_values, &mut spectrum).unwrap();
+        let result = planned_fft.process(&mut windowed_values, &mut spectrum);
+        nih_log!("result of fft process is {:?}", result);
         let freq_increment = (fs / 2.0) / (spectrum.len() - 1) as f32;
         spectrum
             .iter()
@@ -159,6 +194,9 @@ impl AudioProcessor {
     }
 
     fn compare_aux_with_audio(&mut self) -> f32 {
+        nih_log!("compare aux with audio being run");
+        let beginning = Instant::now();
+
         // make a planner
         let mut planner = RealFftPlanner::<f32>::new();
 
@@ -170,32 +208,42 @@ impl AudioProcessor {
         for aux_channel in self.aux_circular_buffers.iter() {
             aux_spectrums.push(self.fft_and_make_readable(aux_channel.iter(), &planned_fft));
         }
+        let elapsed1 = beginning.elapsed().as_millis();
+        nih_log!("elapsed 1 is {}", elapsed1);
 
         let ref_spectrum =
             self.fft_and_make_readable(self.ref_audio_mono_buffer.iter(), &planned_fft);
 
         let ref_avg = get_avg(&ref_spectrum);
-
+        let elapsed2 = beginning.elapsed().as_millis();
+        nih_log!("elapsed 2 is {}", elapsed2);
         for aux_spectrum in aux_spectrums.iter_mut() {
             let diff = ref_avg - get_avg(aux_spectrum);
+            nih_log!("ref avg = {} diff = {}", ref_avg, diff);
 
             for value in aux_spectrum.iter_mut() {
                 value.value += diff as f32;
             }
         }
+        let elapsed3 = beginning.elapsed().as_millis();
+        nih_log!("elapsed 3 is {}", elapsed3);
 
         let mut total_score = 0.0;
-        for spectrum in aux_spectrums.iter() {
+        for aux_spectrum in aux_spectrums.iter() {
             let mut score = 0.0;
-            for (i, value) in spectrum.iter().enumerate() {
+            for (i, value) in aux_spectrum.iter().enumerate() {
                 score += f32::abs(value.value - ref_spectrum[i].value);
             }
-            score /= spectrum.len() as f32;
+            nih_log!("score is {}, aux spectrum length is {}", score, aux_spectrum.len());
+            score /= aux_spectrum.len() as f32;
             total_score += score;
         }
+        let elapsed4 = beginning.elapsed().as_millis();
+        nih_log!("elapsed 4 is {}", elapsed4);
 
         total_score /= aux_spectrums.len() as f32;
-        println!("total score is {total_score}dB");
+        nih_log!("total score is {total_score}dB, no of aux spectrums is {}", aux_spectrums.len());
+        nih_log!("");
         total_score
     }
 }
@@ -206,6 +254,7 @@ fn get_avg(thing: &[FreqValue]) -> f64 {
     for value in thing.iter() {
         ref_avg += value.value as f64;
     }
+    nih_log!("get avg, ref_avg = {}, thing len is {}", ref_avg, thing.len());
 
     ref_avg /= thing.len() as f64;
     ref_avg

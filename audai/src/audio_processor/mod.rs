@@ -67,7 +67,7 @@ impl AudioProcessor {
         Self {
             filter_pool: HashMap::default(),
 
-            buffer_zone: BufferZone::new(no_aux),
+            buffer_zone: BufferZone::new(no_aux, buffer_config.sample_rate),
             chain_pool: HashMap::default(),
             current_chain: Some(initial_chain),
             audio_io_layout,
@@ -82,13 +82,13 @@ impl AudioProcessor {
         audio: &mut Buffer,
         aux_inputs: &mut AuxiliaryBuffers,
     ) -> Option<f32> {
-        self.buffer_zone.push_audio_to_buffers(audio, aux_inputs, self.counter);
+        self.buffer_zone.push_audio_to_buffers(audio, aux_inputs);
         self.counter += 1;
 
         // Generate a score for the currently active chain based on how well the aux inputs match
         // the previous audio outputted.
         let result = match self.counter % 128 == 0 {
-            true => Some(self.buffer_zone.compare_aux_with_audio(self.buffer_config.sample_rate)),
+            true => Some(self.buffer_zone.compare_aux_with_audio()),
             false => None,
         };
 

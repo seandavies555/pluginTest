@@ -15,80 +15,71 @@ pub struct BufferZone {
 
     /// Contains the monoed audio that we are using as our reference.
     ref_audio_mono_buffer: Box<CircularBuffer<CIRCULAR_BUFFER_SIZE, f32>>,
+    #[allow(dead_code)]
+    planner: RealFftPlanner<f32>,
+
+    planned_fft: Arc<dyn RealToComplex<f32>>,
+
+    fs: f32,
 }
 
 impl BufferZone {
-    pub fn new(no_aux_buffers: usize) -> Self {
+    pub fn new(no_aux_buffers: usize, fs: f32) -> Self {
         let mut aux_circular_buffers = vec![];
 
         for _ in 0..no_aux_buffers {
             aux_circular_buffers.push(CircularBuffer::boxed());
         }
 
-        Self { aux_circular_buffers, ref_audio_mono_buffer: CircularBuffer::boxed() }
+        // make a planner
+        let mut planner = RealFftPlanner::<f32>::new();
+
+        let planned_fft = planner.plan_fft_forward(fs as _);
+
+        Self {
+            aux_circular_buffers,
+            ref_audio_mono_buffer: CircularBuffer::boxed(),
+            planner,
+            planned_fft,
+            fs,
+        }
     }
 
-    pub fn push_audio_to_buffers(
-        &mut self,
-        audio: &mut Buffer,
-        aux_inputs: &mut AuxiliaryBuffers,
-        counter: u32,
-    ) {
-        if counter % 128 == 0 {
-            let thing = aux_inputs.inputs.len();
-            nih_log!("aux inputs length is {thing}");
-            for (i, thing) in aux_inputs.inputs.iter_mut().enumerate() {
-                let channels = thing.channels();
-                let samples = thing.samples();
-                nih_log!(
-                    "aux input {i} has {channels} channels and {samples} samples per channels"
-                );
-                for (j, channel_samples) in thing.iter_samples().enumerate() {
-                    let length = channel_samples.len();
-                    nih_log!("length of channel samples for {j} is {length}");
-                }
-            }
-        }
-        for (i, aux) in aux_inputs.inputs.iter_mut().enumerate() {
-            if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
-                for channel_samples in aux.iter_samples() {
-                    for sample in channel_samples {
-                        // TODO, extremely wrong
+    pub fn push_audio_to_buffers(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+        if let Some(mic_input_audio) = aux_inputs.inputs.first_mut() {
+            for frame in mic_input_audio.iter_samples() {
+                for (j, sample) in frame.into_iter().enumerate() {
+                    if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(j) {
+                        aux_buffer.push_back(*sample);
                         aux_buffer.extend_from_slice(&[*sample]);
                     }
                 }
             }
         }
 
-        for channel_samples in audio.iter_samples() {
+        for frame in audio.iter_samples() {
             let mut avg: f32 = 0.0;
-            let length = channel_samples.len();
-            for sample in channel_samples {
+            let length = frame.len();
+            for sample in frame {
                 avg += *sample;
             }
             self.ref_audio_mono_buffer.push_back(avg / length as f32);
         }
     }
 
-    pub fn compare_aux_with_audio(&mut self, fs: f32) -> f32 {
+    pub fn compare_aux_with_audio(&mut self) -> f32 {
         nih_log!("compare aux with audio being run");
         let beginning = Instant::now();
-
-        // make a planner
-        let mut planner = RealFftPlanner::<f32>::new();
-
-        let planned_fft = planner.plan_fft_forward(fs as _);
 
         let mut aux_spectrums = Vec::new();
 
         for aux_channel in self.aux_circular_buffers.iter() {
-            aux_spectrums.push(self.fft_and_make_readable(aux_channel.iter(), &planned_fft, fs));
+            aux_spectrums.push(self.fft_and_make_readable(aux_channel.iter()));
         }
         let elapsed1 = beginning.elapsed().as_millis();
         nih_log!("elapsed 1 is {}", elapsed1);
 
-        let ref_spectrum =
-            self.fft_and_make_readable(self.ref_audio_mono_buffer.iter(), &planned_fft, fs);
+        let ref_spectrum = self.fft_and_make_readable(self.ref_audio_mono_buffer.iter());
 
         let ref_avg = get_avg(&ref_spectrum);
         let elapsed2 = beginning.elapsed().as_millis();
@@ -123,18 +114,13 @@ impl BufferZone {
         total_score
     }
 
-    fn fft_and_make_readable(
-        &self,
-        stuff: Iter<f32>,
-        planned_fft: &Arc<dyn RealToComplex<f32>>,
-        fs: f32,
-    ) -> Vec<FreqValue> {
+    fn fft_and_make_readable(&self, stuff: Iter<f32>) -> Vec<FreqValue> {
         let mut windowed_values = apply_window(stuff);
 
-        let mut spectrum = planned_fft.make_output_vec();
-        let result = planned_fft.process(&mut windowed_values, &mut spectrum);
+        let mut spectrum = self.planned_fft.make_output_vec();
+        let result = self.planned_fft.process(&mut windowed_values, &mut spectrum);
         nih_log!("result of fft process is {:?}", result);
-        let freq_increment = (fs / 2.0) / (spectrum.len() - 1) as f32;
+        let freq_increment = (self.fs / 2.0) / (spectrum.len() - 1) as f32;
         spectrum
             .iter()
             .enumerate()

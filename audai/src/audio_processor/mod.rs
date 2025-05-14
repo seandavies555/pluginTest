@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::f32;
+use std::sync::mpsc;
+use std::thread::JoinHandle;
 
-use buffer_zone::BufferZone;
+use buffer_zone::{BufferZone, BufferZoneCmd};
 use chain::FilterChain;
 use nih_plug::prelude::*;
-use rust_dsp::filter::Filter;
-use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
+use rust_dsp::filter::filter_design::FilterDesign;
 use uuid::Uuid;
 
 pub mod buffer_zone;
@@ -22,8 +23,6 @@ pub struct AudioProcessor {
     #[allow(dead_code)]
     filter_pool: HashMap<Uuid, FilterDesign>,
 
-    buffer_zone: BufferZone,
-
     /// Contains all chains currently in use.
     #[allow(dead_code)]
     chain_pool: HashMap<Uuid, FilterChain>,
@@ -38,6 +37,17 @@ pub struct AudioProcessor {
     buffer_config: BufferConfig,
 
     counter: u32,
+
+    other_buffer_tx: mpsc::Sender<BufferZoneCmd>,
+
+    rx: mpsc::Receiver<AudioProcessorCmd>,
+
+    #[allow(dead_code)]
+    handle: JoinHandle<()>,
+}
+
+pub(crate) enum AudioProcessorCmd {
+    ValueReturned(f32),
 }
 
 impl AudioProcessor {
@@ -48,31 +58,26 @@ impl AudioProcessor {
             None => 2,
         };
 
-        // We should maybe assert we have the same number of input and output channels.
-        let input_channels = audio_io_layout.main_input_channels.map_or(2, |v| v.get());
-
         // Just something so that we know its working.
-        let initial_chain = FilterChain {
-            id: Uuid::new_v4(),
-            filters: Vec::from([Filter::new(
-                0.7,
-                1000.0,
-                -20.0,
-                buffer_config.sample_rate as f64,
-                FilterType::Bell,
-                input_channels as _,
-            )]),
-        };
+        let initial_chain = FilterChain { id: Uuid::new_v4(), filters: Vec::new() };
+        let (tx, rx) = mpsc::channel();
+        let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
+        let mut other_buffer =
+            BufferZone::new(no_aux, buffer_config.sample_rate, rx, audio_processor_tx);
+
+        let handle = std::thread::spawn(move || other_buffer.main());
 
         Self {
             filter_pool: HashMap::default(),
 
-            buffer_zone: BufferZone::new(no_aux, buffer_config.sample_rate),
             chain_pool: HashMap::default(),
             current_chain: Some(initial_chain),
             audio_io_layout,
             buffer_config,
             counter: 0,
+            other_buffer_tx: tx,
+            rx: audio_processor_rx,
+            handle,
         }
     }
 
@@ -82,20 +87,54 @@ impl AudioProcessor {
         audio: &mut Buffer,
         aux_inputs: &mut AuxiliaryBuffers,
     ) -> Option<f32> {
-        self.buffer_zone.push_audio_to_buffers(audio, aux_inputs);
-        self.counter += 1;
+        self.send_audio_to_other(audio, aux_inputs);
 
-        // Generate a score for the currently active chain based on how well the aux inputs match
-        // the previous audio outputted.
-        let result = match self.counter % 128 == 0 {
-            true => Some(self.buffer_zone.compare_aux_with_audio()),
-            false => None,
-        };
+        self.counter += 1;
+        if self.counter % 128 == 0 {
+            let _ = self.other_buffer_tx.send(BufferZoneCmd::DoComparison);
+        }
+
+        let mut result = None;
+
+        if let Ok(thing) = self.rx.try_recv() {
+            match thing {
+                AudioProcessorCmd::ValueReturned(value) => result = Some(value),
+            }
+        }
 
         // Apply the currently active chain to the audio.
         self.apply_current_filters_to_audio(audio);
 
         result
+    }
+
+    pub fn send_audio_to_other(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+        let mut mono_audio = vec![];
+
+        for frame in audio.iter_samples() {
+            let mut avg: f32 = 0.0;
+            let length = frame.len();
+            for sample in frame {
+                avg += *sample;
+            }
+            mono_audio.push(avg / length as f32);
+        }
+        let mut aux_things = vec![];
+        if let Some(mic_input_audio) = aux_inputs.inputs.first_mut() {
+            for _ in 0..mic_input_audio.channels() {
+                aux_things.push(Vec::new());
+            }
+            for frame in mic_input_audio.iter_samples() {
+                for (i, sample) in frame.into_iter().enumerate() {
+                    if let Some(aux_buffer) = aux_things.get_mut(i) {
+                        aux_buffer.push(*sample);
+                    }
+                }
+            }
+        }
+
+        let _ =
+            self.other_buffer_tx.send(BufferZoneCmd::Audio { mono_audio, aux_inputs: aux_things });
     }
 
     fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {

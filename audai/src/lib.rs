@@ -37,6 +37,7 @@ pub struct Audai {
 impl Default for Audai {
     fn default() -> Self {
         let (tx, rx) = mpsc::channel();
+
         Self {
             params: Arc::new(AudaiParams::default()),
             audio_processor: None,

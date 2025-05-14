@@ -38,7 +38,7 @@ pub struct AudioProcessor {
 
     counter: u32,
 
-    other_buffer_tx: mpsc::Sender<BufferZoneCmd>,
+    buffer_zone_tx: mpsc::Sender<BufferZoneCmd>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
@@ -60,10 +60,11 @@ impl AudioProcessor {
 
         // Just something so that we know its working.
         let initial_chain = FilterChain { id: Uuid::new_v4(), filters: Vec::new() };
-        let (tx, rx) = mpsc::channel();
+        let (buffer_zone_tx, buffer_zone_rx) = mpsc::channel();
         let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
+
         let mut other_buffer =
-            BufferZone::new(no_aux, buffer_config.sample_rate, rx, audio_processor_tx);
+            BufferZone::new(no_aux, buffer_config.sample_rate, buffer_zone_rx, audio_processor_tx);
 
         let handle = std::thread::spawn(move || other_buffer.main());
 
@@ -75,7 +76,7 @@ impl AudioProcessor {
             audio_io_layout,
             buffer_config,
             counter: 0,
-            other_buffer_tx: tx,
+            buffer_zone_tx,
             rx: audio_processor_rx,
             handle,
         }
@@ -91,7 +92,7 @@ impl AudioProcessor {
 
         self.counter += 1;
         if self.counter % 128 == 0 {
-            let _ = self.other_buffer_tx.send(BufferZoneCmd::DoComparison);
+            let _ = self.buffer_zone_tx.send(BufferZoneCmd::DoComparison);
         }
 
         let mut result = None;
@@ -125,8 +126,8 @@ impl AudioProcessor {
                 aux_things.push(Vec::new());
             }
             for frame in mic_input_audio.iter_samples() {
-                for (i, sample) in frame.into_iter().enumerate() {
-                    if let Some(aux_buffer) = aux_things.get_mut(i) {
+                for (channel, sample) in frame.into_iter().enumerate() {
+                    if let Some(aux_buffer) = aux_things.get_mut(channel) {
                         aux_buffer.push(*sample);
                     }
                 }
@@ -134,7 +135,7 @@ impl AudioProcessor {
         }
 
         let _ =
-            self.other_buffer_tx.send(BufferZoneCmd::Audio { mono_audio, aux_inputs: aux_things });
+            self.buffer_zone_tx.send(BufferZoneCmd::Audio { mono_audio, aux_inputs: aux_things });
     }
 
     fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {

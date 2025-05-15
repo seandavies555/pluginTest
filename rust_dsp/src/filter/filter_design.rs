@@ -4,9 +4,9 @@ use rand::Rng;
 use uuid::Uuid;
 
 /// Maximum frequency a bell filter should have as its Fc
-const FC_MAX: u32 = 20000;
+pub const FC_MAX: u32 = 20000;
 /// Minimum frequency a bell filter should have as its Fc
-const FC_MIN: u32 = 20;
+pub const FC_MIN: u32 = 20;
 
 /// Max bell filter gain.
 const GAIN_MAX: f32 = 0.0;

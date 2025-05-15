@@ -1,92 +1,82 @@
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, mpsc};
+
 use audio_processor::AudioProcessor;
-use editor::create_editor;
+use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-use nih_plug_egui::EguiState;
+use nih_plug_egui::egui::{self, Vec2};
+use nih_plug_egui::resizable_window::ResizableWindow;
+use nih_plug_egui::{EguiState, create_egui_editor};
 
-use std::sync::Arc;
-#[allow(dead_code)]
 mod audio_processor;
-mod editor;
-/// The time it takes for the peak meter to decay by 12 dB after switching to complete silence.
-const PEAK_METER_DECAY_MS: f64 = 150.0;
-/// This is mostly identical to the gain example, minus some fluff, and with a GUI.
-pub struct Gain {
-    params: Arc<GainParams>,
-    /// Needed to normalize the peak meter's response based on the sample rate.
-    peak_meter_decay_weight: f32,
-    peak_meter: Arc<AtomicF32>,
-    audio_processor: Option<AudioProcessor>,
-}
 
+pub enum Commands {
+    ClickedUI,
+}
 #[derive(Params)]
-pub struct GainParams {
-    /// The editor state, saved together with the parameter state so the custom scaling can be
-    /// restored.
+pub struct AudaiParams {
     #[persist = "editor-state"]
     editor_state: Arc<EguiState>,
-
-    #[id = "gain"]
-    pub gain: FloatParam,
-
-    // TODO: Remove this parameter when we're done implementing the widgets
-    #[id = "foobar"]
-    pub some_int: IntParam,
 }
 
-impl Default for Gain {
+impl Default for AudaiParams {
     fn default() -> Self {
+        Self { editor_state: EguiState::from_size(800, 480) }
+    }
+}
+
+pub struct Audai {
+    params: Arc<AudaiParams>,
+
+    audio_processor: Option<AudioProcessor>,
+    rx: mpsc::Receiver<Commands>,
+    tx: mpsc::Sender<Commands>,
+    diff: Arc<AtomicF32>,
+}
+
+impl Default for Audai {
+    fn default() -> Self {
+        let (tx, rx) = mpsc::channel();
+
         Self {
-            params: Arc::new(GainParams::default()),
-            peak_meter_decay_weight: 1.0,
+            params: Arc::new(AudaiParams::default()),
             audio_processor: None,
-            peak_meter: Arc::new(AtomicF32::new(util::MINUS_INFINITY_DB)),
+            tx,
+            rx,
+            diff: Arc::new(AtomicF32::new(0.0)),
         }
     }
 }
 
-impl Default for GainParams {
-    fn default() -> Self {
-        Self {
-            editor_state: EguiState::from_size(300, 180),
+impl Audai {
+    fn handle_command(&mut self, command: Commands) {
+        match command {
+            Commands::ClickedUI => {
+                self.regen_filters();
+            }
+        }
+    }
 
-            // See the main gain example for more details
-            gain: FloatParam::new(
-                "Gain",
-                util::db_to_gain(0.0),
-                FloatRange::Skewed {
-                    min: util::db_to_gain(-30.0),
-                    max: util::db_to_gain(30.0),
-                    factor: FloatRange::gain_skew_factor(-30.0, 30.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(50.0))
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
-            .with_string_to_value(formatters::s2v_f32_gain_to_db()),
-            some_int: IntParam::new("Something", 3, IntRange::Linear { min: 0, max: 3 }),
+    fn regen_filters(&mut self) {
+        if let Some(thing) = self.audio_processor.as_mut() {
+            thing.regen_filters();
         }
     }
 }
 
-impl Plugin for Gain {
-    const NAME: &'static str = "We begin";
+impl Plugin for Audai {
+    const NAME: &'static str = "Audai";
     const VENDOR: &'static str = "Sean Davies";
     const URL: &'static str = "https://youtu.be/dQw4w9WgXcQ";
-    const EMAIL: &'static str = "email@email.com";
+    const EMAIL: &'static str = "seandavies555@gmail.com";
 
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[
         AudioIOLayout {
-            main_input_channels: NonZeroU32::new(1),
-            main_output_channels: NonZeroU32::new(2),
-            aux_input_ports: &[new_nonzero_u32(1)],
-            ..AudioIOLayout::const_default()
-        },
-        AudioIOLayout {
             main_input_channels: NonZeroU32::new(2),
             main_output_channels: NonZeroU32::new(2),
-            aux_input_ports: &[new_nonzero_u32(1)],
+            aux_input_ports: &[new_nonzero_u32(2)],
             ..AudioIOLayout::const_default()
         },
         AudioIOLayout {
@@ -96,7 +86,6 @@ impl Plugin for Gain {
             ..AudioIOLayout::const_default()
         },
     ];
-
     const SAMPLE_ACCURATE_AUTOMATION: bool = true;
 
     type SysExMessage = ();
@@ -106,20 +95,13 @@ impl Plugin for Gain {
         self.params.clone()
     }
 
-    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        create_editor(self.params.clone(), self.peak_meter.clone())
-    }
-
     fn initialize(
         &mut self,
         audio_io_layout: &AudioIOLayout,
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
-        self.peak_meter_decay_weight =
-            0.25f64.powf((buffer_config.sample_rate as f64 * PEAK_METER_DECAY_MS / 1000.0).recip()) as f32;
-
-        self.audio_processor = Some(AudioProcessor::new(audio_io_layout, buffer_config));
+        self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
 
         true
     }
@@ -130,27 +112,61 @@ impl Plugin for Gain {
         aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        if let Some(ref mut procesor) = self.audio_processor {
-            procesor.supply_audio(buffer, aux.inputs[0].as_slice_immutable(), buffer.samples());
+        if let Some(ref mut processor) = self.audio_processor {
+            if let Some(diff) = processor.supply_audio(buffer, aux) {
+                self.diff.store(diff, Ordering::Relaxed);
+            }
+        }
+
+        if let Ok(thing) = self.rx.try_recv() {
+            self.handle_command(thing);
         }
 
         ProcessStatus::Normal
     }
+
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
+        let params = self.params.clone();
+
+        let egui_state = params.editor_state.clone();
+        let diff = self.diff.clone();
+        let transmitter = self.tx.clone();
+
+        create_egui_editor(
+            self.params.editor_state.clone(),
+            (),
+            |_, _| {},
+            move |egui_ctx, _setter, _state| {
+                ResizableWindow::new("res-wind").min_size(Vec2::new(800.0, 480.0)).show(
+                    egui_ctx,
+                    egui_state.as_ref(),
+                    |ui| {
+                        if ui.add(egui::Button::new("click me")).clicked() {
+                            let _ = transmitter.send(Commands::ClickedUI);
+                        }
+                        let diff_value = diff.load(Ordering::Relaxed);
+                        ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
+                    },
+                );
+            },
+        )
+    }
 }
 
-impl ClapPlugin for Gain {
-    const CLAP_ID: &'static str = "com.sean-davies.gain-gui";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("test");
+impl ClapPlugin for Audai {
+    const CLAP_ID: &'static str = "com.sean-davies.audai";
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("audai");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] =
         &[ClapFeature::AudioEffect, ClapFeature::Stereo, ClapFeature::Mono, ClapFeature::Utility];
 }
 
-impl Vst3Plugin for Gain {
-    const VST3_CLASS_ID: [u8; 16] = *b"GainGuiYeahBoiii";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
+impl Vst3Plugin for Audai {
+    const VST3_CLASS_ID: [u8; 16] = *b"AudaiAudai000000";
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
-nih_export_clap!(Gain);
-nih_export_vst3!(Gain);
+nih_export_clap!(Audai);
+nih_export_vst3!(Audai);

@@ -1,11 +1,11 @@
 [package]
 name = "audai"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
+license = "MIT"
 
 [lib]
-# The `lib` artifact is needed for the standalone target
-crate-type = ["cdylib", "lib"]
+crate-type = ["cdylib"]
 
 [lints]
 workspace = true
@@ -17,8 +17,5 @@ parking_lot.workspace = true
 uuid.workspace = true
 rand.workspace = true
 circular-buffer.workspace = true
-fundsp.workspace = true
-dasp.workspace = true
 realfft.workspace = true
-flexi_logger = { workspace = true, features = ["async", "compress"] }
-log-panics.workspace = true
+rust_dsp = { path = "../rust_dsp" }

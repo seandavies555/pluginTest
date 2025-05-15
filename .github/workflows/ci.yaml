@@ -29,3 +29,12 @@ jobs:
 
       - name: Lint
         run: cargo lint -- -Dwarnings
+
+      - name: Test
+        run: cargo test
+
+      - name: Audit
+        run: cargo audit
+
+      - name: Deny
+        run: cargo deny check

@@ -1,0 +1,14 @@
+[package]
+name = "rust_dsp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+rand.workspace = true
+num.workspace = true
+realfft.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

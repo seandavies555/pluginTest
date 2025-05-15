@@ -52,14 +52,10 @@ impl Audai {
     fn handle_command(&mut self, command: Commands) {
         match command {
             Commands::ClickedUI => {
-                self.regen_filters();
+                if let Some(processor) = self.audio_processor.as_mut() {
+                    processor.regen_filters();
+                }
             }
-        }
-    }
-
-    fn regen_filters(&mut self) {
-        if let Some(thing) = self.audio_processor.as_mut() {
-            thing.regen_filters();
         }
     }
 }
@@ -118,8 +114,8 @@ impl Plugin for Audai {
             }
         }
 
-        if let Ok(thing) = self.rx.try_recv() {
-            self.handle_command(thing);
+        if let Ok(command) = self.rx.try_recv() {
+            self.handle_command(command);
         }
 
         ProcessStatus::Normal

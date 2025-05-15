@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::f32;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -6,7 +5,6 @@ use std::thread::JoinHandle;
 use buffer_zone::{BufferZone, BufferZoneCmd};
 use chain::FilterChain;
 use nih_plug::prelude::*;
-use rust_dsp::filter::filter_design::FilterDesign;
 use uuid::Uuid;
 
 pub mod buffer_zone;
@@ -14,19 +12,9 @@ pub mod chain;
 
 const FILTERS_PER_CHAIN: usize = 5;
 
-#[allow(dead_code)]
-const CHAINS_PER_GENERATION: usize = 20;
 const TWO_PI: f32 = f32::consts::PI * 2.0;
 
 pub struct AudioProcessor {
-    /// Contains all filters that can be made part of a chain.
-    #[allow(dead_code)]
-    filter_pool: HashMap<Uuid, FilterDesign>,
-
-    /// Contains all chains currently in use.
-    #[allow(dead_code)]
-    chain_pool: HashMap<Uuid, FilterChain>,
-
     /// Contains the currently being applied filter chain.
     current_chain: Option<FilterChain>,
 
@@ -36,25 +24,22 @@ pub struct AudioProcessor {
     /// Current buffer config.
     buffer_config: BufferConfig,
 
-    counter: u32,
-
     buffer_zone_tx: mpsc::Sender<BufferZoneCmd>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
-    #[allow(dead_code)]
-    handle: JoinHandle<()>,
+    _handle: JoinHandle<()>,
 }
 
 pub(crate) enum AudioProcessorCmd {
-    ValueReturned(f32),
+    AudioDiffResult(f32),
 }
 
 impl AudioProcessor {
     /// Create a new `AudioProcessor`.
     pub fn new(audio_io_layout: AudioIOLayout, buffer_config: BufferConfig) -> Self {
-        let no_aux = match audio_io_layout.aux_input_ports.first() {
-            Some(no) => no.get() as usize,
+        let no_of_aux = match audio_io_layout.aux_input_ports.first() {
+            Some(number) => number.get() as usize,
             None => 2,
         };
 
@@ -63,22 +48,22 @@ impl AudioProcessor {
         let (buffer_zone_tx, buffer_zone_rx) = mpsc::channel();
         let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
 
-        let mut other_buffer =
-            BufferZone::new(no_aux, buffer_config.sample_rate, buffer_zone_rx, audio_processor_tx);
+        let mut buffer_zone = BufferZone::new(
+            no_of_aux,
+            buffer_config.sample_rate,
+            buffer_zone_rx,
+            audio_processor_tx,
+        );
 
-        let handle = std::thread::spawn(move || other_buffer.main());
+        let handle = std::thread::spawn(move || buffer_zone.main());
 
         Self {
-            filter_pool: HashMap::default(),
-
-            chain_pool: HashMap::default(),
             current_chain: Some(initial_chain),
             audio_io_layout,
             buffer_config,
-            counter: 0,
             buffer_zone_tx,
             rx: audio_processor_rx,
-            handle,
+            _handle: handle,
         }
     }
 
@@ -90,23 +75,14 @@ impl AudioProcessor {
     ) -> Option<f32> {
         self.send_audio_to_other(audio, aux_inputs);
 
-        self.counter += 1;
-        if self.counter % 128 == 0 {
-            let _ = self.buffer_zone_tx.send(BufferZoneCmd::DoComparison);
-        }
-
-        let mut result = None;
-
-        if let Ok(thing) = self.rx.try_recv() {
-            match thing {
-                AudioProcessorCmd::ValueReturned(value) => result = Some(value),
-            }
-        }
-
         // Apply the currently active chain to the audio.
         self.apply_current_filters_to_audio(audio);
 
-        result
+        if let Ok(AudioProcessorCmd::AudioDiffResult(result)) = self.rx.try_recv() {
+            return Some(result);
+        }
+
+        None
     }
 
     pub fn send_audio_to_other(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
@@ -148,7 +124,7 @@ impl AudioProcessor {
         }
     }
 
-    pub(crate) fn regen_filters(&mut self) {
+    pub fn regen_filters(&mut self) {
         let channels = unsafe {
             self.audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2))
         };

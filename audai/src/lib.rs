@@ -109,7 +109,9 @@ impl Plugin for Audai {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(ref mut processor) = self.audio_processor {
-            if let Some(diff) = processor.supply_audio(buffer, aux) {
+            let (diff, _stf) = processor.supply_audio(buffer, aux);
+
+            if let Some(diff) = diff {
                 self.diff.store(diff, Ordering::Relaxed);
             }
         }

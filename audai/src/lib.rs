@@ -2,9 +2,10 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 
 use audio_processor::AudioProcessor;
+use egui_plot::{CoordinatesFormatter, Corner, Line, Plot, PlotPoints, PlotUi};
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-use nih_plug_egui::egui::{self, Vec2};
+use nih_plug_egui::egui::{self, Vec2, Vec2b};
 use nih_plug_egui::resizable_window::ResizableWindow;
 use nih_plug_egui::{EguiState, create_egui_editor};
 
@@ -144,6 +145,34 @@ impl Plugin for Audai {
                         }
                         let diff_value = diff.load(Ordering::Relaxed);
                         ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
+
+                        let points =
+                            Vec::from([[10.0, 20.0], [20.0, 40.0], [30.0, 20.0], [40.0, 40.0]]);
+
+                        let plot_points = PlotPoints::new(points);
+
+                        // Create a line from the points
+                        let line = Line::new(plot_points);
+
+                        // this didn't do what I wanted it to do but I think it's something along
+                        // these lines
+                        let no_coordinates_formatter =
+                            CoordinatesFormatter::new(|_, _| String::new());
+
+                        // Display the plot
+                        Plot::new("Rolling Waveform Plot")
+                            .view_aspect(4.0) // Adjust aspect ratio if necessary
+                            .auto_bounds(Vec2b::new(true, false)) // Disable auto bounds for y-axis, keep x-axis auto-bounds
+                            .show_axes(false)
+                            .show_grid(false)
+                            .show_background(false)
+                            .allow_zoom(false)
+                            .allow_drag(false)
+                            .allow_scroll(false)
+                            .coordinates_formatter(Corner::LeftBottom, no_coordinates_formatter) // Disable coordinates display
+                            .show(ui, |plot_ui: &mut PlotUi| {
+                                plot_ui.line(line);
+                            });
                     },
                 );
             },

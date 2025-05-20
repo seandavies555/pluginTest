@@ -19,4 +19,4 @@ rand.workspace = true
 circular-buffer.workspace = true
 realfft.workspace = true
 rust_dsp = { path = "../rust_dsp" }
-egui_plot = "0.28.1"
+egui_plot.workspace = true

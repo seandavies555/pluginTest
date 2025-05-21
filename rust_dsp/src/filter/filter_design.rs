@@ -1,8 +1,9 @@
 use num::Complex;
 use num::complex::ComplexFloat;
 use rand::Rng;
+use rand::distr::Uniform;
+use rand_distr::{Normal, StandardNormal};
 use uuid::Uuid;
-
 /// Maximum frequency a bell filter should have as its Fc
 pub const FC_MAX: u32 = 20000;
 /// Minimum frequency a bell filter should have as its Fc
@@ -18,6 +19,9 @@ const Q_MAX: f32 = 5.0;
 /// Min bell filter Q.
 const Q_MIN: f32 = 1.4;
 
+const STDEV_FC: f32 = 0.5 * 0.5;
+const STDEV_GAIN: f32 = 2.0 * 0.5;
+const STDEV_Q: f32 = 0.5 * 0.5;
 use crate::TWO_PI;
 
 /// Contains all design characteristics for a filter, along with the coefficients for a bi quad.
@@ -163,7 +167,20 @@ impl FilterDesign {
             b2: b2 / a0,
         }
     }
+
+    pub fn create_mutation(&self) -> Self {
+        let mut rng = rand::rng();
+
+        let new_fc = (self.freq * f64::powf(2.0, rng.sample(StandardNormal)))
+            .clamp(FC_MIN as f64, FC_MAX as f64);
+        let thing: f64 = rng.sample(StandardNormal);
+        let new_gain: f64 = (self.gain + thing).clamp(GAIN_MIN as f64, GAIN_MAX as f64);
+        let new_q =
+            (self.q * f64::powf(2.0, rng.sample(StandardNormal))).clamp(Q_MIN as f64, Q_MAX as f64);
+        Self::new(new_q, new_fc, new_gain, self.sample_rate, FilterType::Bell)
+    }
 }
+
 #[cfg(test)]
 mod test {
     use super::FilterDesign;

@@ -114,6 +114,12 @@ impl FilterZone {
     fn next_generation(&mut self) {
         // calculate average score for each chain.
 
+        let mut scores = vec![];
+        for set in self.current_population_scores.iter() {
+            let sum: f32 = Iterator::sum(set.iter());
+            scores.push(sum);
+        }
+
         // keep filters from best proportion of chains.
         // Create some new random filters.
         // Mutate existing filters.

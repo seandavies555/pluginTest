@@ -8,6 +8,7 @@ use nih_plug::prelude::*;
 use nih_plug_egui::egui::{self, Vec2, Vec2b};
 use nih_plug_egui::resizable_window::ResizableWindow;
 use nih_plug_egui::{EguiState, create_egui_editor};
+use rust_dsp::FreqValue;
 
 mod audio_processor;
 
@@ -33,6 +34,8 @@ pub struct Audai {
     rx: mpsc::Receiver<Commands>,
     tx: mpsc::Sender<Commands>,
     diff: Arc<AtomicF32>,
+
+    thing: Arc<Vec<FreqValue>>,
 }
 
 impl Default for Audai {
@@ -45,6 +48,7 @@ impl Default for Audai {
             tx,
             rx,
             diff: Arc::new(AtomicF32::new(0.0)),
+            thing: Arc::new(Vec::new()),
         }
     }
 }
@@ -130,6 +134,7 @@ impl Plugin for Audai {
         let egui_state = params.editor_state.clone();
         let diff = self.diff.clone();
         let transmitter = self.tx.clone();
+        let thing = self.thing.clone();
 
         create_egui_editor(
             self.params.editor_state.clone(),
@@ -146,8 +151,7 @@ impl Plugin for Audai {
                         let diff_value = diff.load(Ordering::Relaxed);
                         ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
 
-                        let points =
-                            Vec::from([[10.0, 20.0], [20.0, 40.0], [30.0, 20.0], [40.0, 40.0]]);
+                        let points = thing.iter().map(|x| [x.freq, x.value]).collect();
 
                         let plot_points = PlotPoints::new(points);
 

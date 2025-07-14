@@ -1,8 +1,7 @@
 use num::Complex;
 use num::complex::ComplexFloat;
 use rand::Rng;
-use rand::distr::Uniform;
-use rand_distr::{Normal, StandardNormal};
+use rand_distr::StandardNormal;
 use uuid::Uuid;
 /// Maximum frequency a bell filter should have as its Fc
 pub const FC_MAX: u32 = 20000;

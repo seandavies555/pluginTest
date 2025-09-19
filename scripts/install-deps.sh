@@ -5,3 +5,4 @@ sudo apt install libglew-dev libx11-xcb-dev libxcursor-dev libasound2-dev gcc-mi
 
 cargo install cargo-deny --locked
 cargo install cargo-audit --locked
+cargo install cargo-xwin --locked

@@ -21,8 +21,8 @@ pub struct BufferZone {
 
     /// Contains the monoed audio that we are using as our reference.
     ref_audio_mono_buffer: Box<CircularBuffer<BUFFER_SIZE, f32>>,
-    #[allow(dead_code)]
-    planner: RealFftPlanner<f32>,
+
+    _planner: RealFftPlanner<f32>,
 
     planned_fft: Arc<dyn RealToComplex<f32>>,
 
@@ -31,12 +31,13 @@ pub struct BufferZone {
     rx: mpsc::Receiver<BufferZoneCmd>,
 
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+
+    samples_since_calc: usize,
 }
 
 #[derive(Debug)]
 pub(crate) enum BufferZoneCmd {
     Audio { mono_audio: Vec<f32>, aux_inputs: Vec<Vec<f32>> },
-    DoComparison,
 }
 
 impl BufferZone {
@@ -65,11 +66,12 @@ impl BufferZone {
         Self {
             aux_circular_buffers,
             ref_audio_mono_buffer,
-            planner,
+            _planner: planner,
             planned_fft,
             fs,
             rx,
             audio_processor_tx,
+            samples_since_calc: 0,
         }
     }
 
@@ -78,9 +80,12 @@ impl BufferZone {
             if let Ok(message) = self.rx.recv() {
                 match message {
                     BufferZoneCmd::Audio { mono_audio, aux_inputs } => {
-                        self.push_audio_to_buffers(mono_audio, aux_inputs)
+                        self.push_audio_to_buffers(mono_audio, aux_inputs);
+                        if self.samples_since_calc >= FFT_SIZE {
+                            self.compare_aux_with_audio();
+                            self.samples_since_calc = 0;
+                        }
                     }
-                    BufferZoneCmd::DoComparison => self.compare_aux_with_audio(),
                 }
             }
         }
@@ -94,6 +99,7 @@ impl BufferZone {
         }
 
         self.ref_audio_mono_buffer.extend_from_slice(&mono_audio);
+        self.samples_since_calc += mono_audio.len();
     }
 
     pub fn compare_aux_with_audio(&mut self) {
@@ -130,7 +136,7 @@ impl BufferZone {
 
         nih_log!("average score is {average_score}dB");
 
-        let _ = self.audio_processor_tx.send(AudioProcessorCmd::ValueReturned(average_score));
+        let _ = self.audio_processor_tx.send(AudioProcessorCmd::AudioDiffResult(average_score));
     }
 }
 
@@ -261,7 +267,6 @@ fn get_avg(thing: &[FreqValue]) -> f64 {
 }
 
 #[derive(Debug, Clone, Copy)]
-#[allow(dead_code)]
 pub struct FreqValue {
     pub freq: f32,
     pub value: f32,

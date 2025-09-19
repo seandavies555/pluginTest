@@ -85,3 +85,5 @@ parking_lot = "0.12.3"
 rand = { version =  "0.9.1" }
 realfft = { version = "3.4.0" }
 uuid = { version = "1.16.0", features = ["v4"] }
+egui_plot = "0.31.0"
+rand_distr = "0.5.1"

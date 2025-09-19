@@ -2,11 +2,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 
 use audio_processor::AudioProcessor;
+use egui_plot::{CoordinatesFormatter, Corner, Line, Plot, PlotPoints, PlotUi};
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-use nih_plug_egui::egui::{self, Vec2};
+use nih_plug_egui::egui::{self, Vec2, Vec2b};
 use nih_plug_egui::resizable_window::ResizableWindow;
 use nih_plug_egui::{EguiState, create_egui_editor};
+use rust_dsp::FreqValue;
 
 mod audio_processor;
 
@@ -32,6 +34,8 @@ pub struct Audai {
     rx: mpsc::Receiver<Commands>,
     tx: mpsc::Sender<Commands>,
     diff: Arc<AtomicF32>,
+
+    thing: Arc<Vec<FreqValue>>,
 }
 
 impl Default for Audai {
@@ -44,6 +48,7 @@ impl Default for Audai {
             tx,
             rx,
             diff: Arc::new(AtomicF32::new(0.0)),
+            thing: Arc::new(Vec::new()),
         }
     }
 }
@@ -52,14 +57,10 @@ impl Audai {
     fn handle_command(&mut self, command: Commands) {
         match command {
             Commands::ClickedUI => {
-                self.regen_filters();
+                if let Some(processor) = self.audio_processor.as_mut() {
+                    processor.regen_filters();
+                }
             }
-        }
-    }
-
-    fn regen_filters(&mut self) {
-        if let Some(thing) = self.audio_processor.as_mut() {
-            thing.regen_filters();
         }
     }
 }
@@ -113,13 +114,15 @@ impl Plugin for Audai {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(ref mut processor) = self.audio_processor {
-            if let Some(diff) = processor.supply_audio(buffer, aux) {
+            let (diff, _stf) = processor.supply_audio(buffer, aux);
+
+            if let Some(diff) = diff {
                 self.diff.store(diff, Ordering::Relaxed);
             }
         }
 
-        if let Ok(thing) = self.rx.try_recv() {
-            self.handle_command(thing);
+        if let Ok(command) = self.rx.try_recv() {
+            self.handle_command(command);
         }
 
         ProcessStatus::Normal
@@ -131,6 +134,7 @@ impl Plugin for Audai {
         let egui_state = params.editor_state.clone();
         let diff = self.diff.clone();
         let transmitter = self.tx.clone();
+        let thing = self.thing.clone();
 
         create_egui_editor(
             self.params.editor_state.clone(),
@@ -146,6 +150,33 @@ impl Plugin for Audai {
                         }
                         let diff_value = diff.load(Ordering::Relaxed);
                         ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
+
+                        let points = thing.iter().map(|x| [x.freq, x.value]).collect();
+
+                        let plot_points = PlotPoints::new(points);
+
+                        // Create a line from the points
+                        let line = Line::new(plot_points);
+
+                        // this didn't do what I wanted it to do but I think it's something along
+                        // these lines
+                        let no_coordinates_formatter =
+                            CoordinatesFormatter::new(|_, _| String::new());
+
+                        // Display the plot
+                        Plot::new("Rolling Waveform Plot")
+                            .view_aspect(4.0) // Adjust aspect ratio if necessary
+                            .auto_bounds(Vec2b::new(true, false)) // Disable auto bounds for y-axis, keep x-axis auto-bounds
+                            .show_axes(false)
+                            .show_grid(false)
+                            .show_background(false)
+                            .allow_zoom(false)
+                            .allow_drag(false)
+                            .allow_scroll(false)
+                            .coordinates_formatter(Corner::LeftBottom, no_coordinates_formatter) // Disable coordinates display
+                            .show(ui, |plot_ui: &mut PlotUi| {
+                                plot_ui.line(line);
+                            });
                     },
                 );
             },

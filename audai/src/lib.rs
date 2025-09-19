@@ -12,6 +12,7 @@ use rust_dsp::FreqValue;
 
 mod audio_processor;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Commands {
     ClickedUI,
 }

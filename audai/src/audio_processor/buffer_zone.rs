@@ -80,7 +80,7 @@ impl BufferZone {
             if let Ok(message) = self.rx.recv() {
                 match message {
                     BufferZoneCmd::Audio { mono_audio, aux_inputs } => {
-                        self.push_audio_to_buffers(mono_audio, aux_inputs);
+                        self.push_audio_to_buffers(&mono_audio, &aux_inputs);
                         if self.samples_since_calc >= FFT_SIZE {
                             self.compare_aux_with_audio();
                             self.samples_since_calc = 0;
@@ -91,14 +91,14 @@ impl BufferZone {
         }
     }
 
-    pub fn push_audio_to_buffers(&mut self, mono_audio: Vec<f32>, aux_inputs: Vec<Vec<f32>>) {
+    pub fn push_audio_to_buffers(&mut self, mono_audio: &[f32], aux_inputs: &[Vec<f32>]) {
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(aux_channel);
             }
         }
 
-        self.ref_audio_mono_buffer.extend_from_slice(&mono_audio);
+        self.ref_audio_mono_buffer.extend_from_slice(mono_audio);
         self.samples_since_calc += mono_audio.len();
     }
 
@@ -206,12 +206,12 @@ fn fft_and_make_readable(
         })
         .collect();
 
-    smoothen_fft_octaves(raw)
+    smoothen_fft_octaves(&raw)
 }
 
 const OCT_FRAC: f64 = 1.0 / 6.0;
 
-fn smoothen_fft_octaves(raw: Vec<FreqValue>) -> Vec<FreqValue> {
+fn smoothen_fft_octaves(raw: &[FreqValue]) -> Vec<FreqValue> {
     let fc_min = FC_MIN;
     let fc_max = FC_MAX;
 

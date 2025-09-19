@@ -18,8 +18,11 @@ jobs:
           cache-all-crates: true
           cache-on-failure: true
 
-      - name: Install Deps
+      - name: Install Linux Deps
         run: ./scripts/install-deps.sh
+
+      - name: Install Cargo Deps
+        run: ./scripts/install-cargo-deps.sh
 
       - name: Check Formatting
         run: cargo fmt --all -- --check

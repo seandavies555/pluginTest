@@ -72,7 +72,7 @@ impl FilterZone {
         if let Some(chain) = self.current_chain.as_mut() {
             for channel_samples in audio.iter_samples() {
                 for (channel_no, sample) in channel_samples.into_iter().enumerate() {
-                    *sample = chain.supply_sample(*sample, channel_no)
+                    *sample = chain.supply_sample(*sample, channel_no);
                 }
             }
         }

@@ -53,7 +53,7 @@ impl FilterChain {
         for i in 0..values {
             let freq = f32::powf(min_f as f32, 1.0 + i as f32 * values_per_octave as f32);
             let response = self.get_transfer_function_at_f(freq);
-            freqs.push(FreqValue { freq: freq as f64, value: response as f64 })
+            freqs.push(FreqValue { freq: freq as f64, value: response as f64 });
         }
 
         freqs

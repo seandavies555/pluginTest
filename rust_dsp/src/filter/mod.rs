@@ -45,7 +45,7 @@ impl Filter {
                 let no_we_have = self.channel_taps.len();
                 let no_we_need = channel + 1 - no_we_have;
                 for _ in 0..no_we_need {
-                    self.channel_taps.push(FilterTaps::new())
+                    self.channel_taps.push(FilterTaps::new());
                 }
                 self.channel_taps.get_mut(channel).unwrap()
             }

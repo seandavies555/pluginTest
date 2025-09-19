@@ -1,5 +1,5 @@
 [workspace]
-members = ["audai", "rust_dsp", "xtask", "nih_plug_xtask"]
+members = ["audai", "rust_dsp", "xtask", "nih_plug_xtask", "hot_and_humid"]
 resolver = "2"
 
 [workspace.lints.rust]

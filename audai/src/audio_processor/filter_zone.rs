@@ -117,7 +117,7 @@ impl FilterZone {
         // calculate average score for each chain.
 
         let mut scores = vec![];
-        for set in self.current_population_scores.iter() {
+        for set in &self.current_population_scores {
             let sum: f32 = Iterator::sum(set.iter());
             scores.push(sum);
         }

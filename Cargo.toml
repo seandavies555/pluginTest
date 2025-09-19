@@ -29,7 +29,6 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
 arc_with_non_send_sync = "allow"
-borrow_as_ptr = "allow"
 cast_lossless = "allow"
 cast_possible_truncation = "allow"
 cast_possible_wrap = "allow"
@@ -40,9 +39,7 @@ default_trait_access = "allow"
 doc_lazy_continuation = "allow"
 expl_impl_clone_on_copy = "allow"
 explicit_deref_methods = "allow"
-explicit_iter_loop = "allow"
 float_cmp = "allow"
-if_not_else = "allow"
 ignored_unit_patterns = "allow"
 inconsistent_struct_constructor = "allow"
 items_after_statements = "allow"

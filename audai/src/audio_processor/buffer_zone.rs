@@ -106,7 +106,7 @@ impl BufferZone {
         nih_log!("");
         let mut aux_spectrums = Vec::new();
 
-        for aux_channel in self.aux_circular_buffers.iter() {
+        for aux_channel in &self.aux_circular_buffers {
             aux_spectrums.push(fft_and_make_readable(
                 aux_channel.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE),
                 &self.planned_fft,
@@ -122,12 +122,12 @@ impl BufferZone {
 
         let ref_avg = get_avg(&ref_spectrum);
 
-        for aux_spectrum in aux_spectrums.iter_mut() {
+        for aux_spectrum in &mut aux_spectrums {
             level_match(ref_avg, aux_spectrum);
         }
 
         let mut total_score = 0.0;
-        for aux_spectrum in aux_spectrums.iter() {
+        for aux_spectrum in &aux_spectrums {
             let score = get_score_for_aux_spectrum(&ref_spectrum, aux_spectrum);
             total_score += score;
         }
@@ -252,7 +252,7 @@ fn get_avg(thing: &[FreqValue]) -> f64 {
     let mut sum = 0.0;
     let length = thing.len();
 
-    for value in thing.iter() {
+    for value in thing {
         if !value.value.is_finite() {
             nih_error!("error in get_avg {} reported as a value", value.value);
         }

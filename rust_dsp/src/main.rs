@@ -14,7 +14,7 @@ pub fn main() {
     let mut values =
         generate_sine_wave_samples((LENGTH_SECONDS * SAMPLE_RATE) as usize, TEST_FREQ, SAMPLE_RATE);
 
-    for value in values.iter_mut() {
+    for value in &mut values {
         *value = filter.supply_sample(*value, 0);
     }
 

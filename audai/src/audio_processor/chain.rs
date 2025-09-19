@@ -31,7 +31,7 @@ impl FilterChain {
     pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
         let mut sample_2 = sample as f64;
 
-        for filter in self.filters.iter_mut() {
+        for filter in &mut self.filters {
             sample_2 = filter.supply_sample(sample_2, channel);
         }
         sample_2 as f32
@@ -61,7 +61,7 @@ impl FilterChain {
 
     fn get_transfer_function_at_f(&self, f: f32) -> f32 {
         let mut sum = 0.0;
-        for filter in self.filters.iter() {
+        for filter in &self.filters {
             let value = filter.get_response_at_f(f as f64);
             sum += value as f32;
         }

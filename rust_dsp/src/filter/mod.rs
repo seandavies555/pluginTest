@@ -39,16 +39,15 @@ impl Filter {
     /// Suppply a sample to the filter on a given channel, will return the output value of the
     /// filter.
     pub fn supply_sample(&mut self, sample: f64, channel: usize) -> f64 {
-        let taps = match self.channel_taps.get_mut(channel) {
-            Some(taps) => taps,
-            None => {
-                let no_we_have = self.channel_taps.len();
-                let no_we_need = channel + 1 - no_we_have;
-                for _ in 0..no_we_need {
-                    self.channel_taps.push(FilterTaps::new());
-                }
-                self.channel_taps.get_mut(channel).unwrap()
+        let taps = if let Some(taps) = self.channel_taps.get_mut(channel) {
+            taps
+        } else {
+            let no_we_have = self.channel_taps.len();
+            let no_we_need = channel + 1 - no_we_have;
+            for _ in 0..no_we_need {
+                self.channel_taps.push(FilterTaps::new());
             }
+            self.channel_taps.get_mut(channel).unwrap()
         };
 
         let y0 = self.design.b0 * sample + self.design.b1 * taps.x1 + self.design.b2 * taps.x2

@@ -38,3 +38,12 @@ jobs:
 
       - name: Deny
         run: cargo deny check
+
+      - name: Make Windows VST3
+        run: cargo xtask bundle audai --target x86_64-pc-windows-msvc
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundled
+          path: target/bundled

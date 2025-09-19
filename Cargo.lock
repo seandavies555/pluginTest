@@ -1071,7 +1071,6 @@ dependencies = [
 [[package]]
 name = "nih_plug_xtask"
 version = "0.1.0"
-source = "git+https://github.com/robbert-vdh/nih-plug.git?rev=400eb3156f221073fbcaf95607b56842272d134b#400eb3156f221073fbcaf95607b56842272d134b"
 dependencies = [
  "anyhow",
  "cargo_metadata",

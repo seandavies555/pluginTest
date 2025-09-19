@@ -2,7 +2,7 @@
 # rustflags = ["-C", "linker=lld"]
 
  [target.x86_64-pc-windows-msvc]
- linker = "lld-link"
+# linker = "lld-link"
 # rustflags = [
 #   "-Lnative=/home/sean/repos/pluginTest/.xwin-cache/splat/crt/lib/x86_64",
 #   "-Lnative=/home/sean/repos/pluginTest/.xwin-cache/splat/sdk/lib/um/x86_64",

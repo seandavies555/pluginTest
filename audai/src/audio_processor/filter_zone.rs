@@ -108,11 +108,11 @@ impl FilterZone {
             self.current_chain = Some(chain.clone());
             nih_log!("new chain set {:?}", self.current_chain);
             return chain.get_transfer_function(FC_MIN, FC_MAX, 4);
-
-     
+        }
 
         Vec::new()
     }
+
     fn next_generation(&mut self) {
         // calculate average score for each chain.
 

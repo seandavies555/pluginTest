@@ -36,7 +36,7 @@ pub struct Audai {
     tx: mpsc::Sender<Commands>,
     diff: Arc<AtomicF32>,
 
-    thing: Arc<Vec<FreqValue>>,
+    thing: Arc<parking_lot::Mutex<Vec<FreqValue>>>,
 }
 
 impl Default for Audai {
@@ -49,7 +49,7 @@ impl Default for Audai {
             tx,
             rx,
             diff: Arc::new(AtomicF32::new(0.0)),
-            thing: Arc::new(Vec::new()),
+            thing: Arc::new(parking_lot::Mutex::new(Vec::new())),
         }
     }
 }
@@ -120,6 +120,10 @@ impl Plugin for Audai {
             if let Some(diff) = diff {
                 self.diff.store(diff, Ordering::Relaxed);
             }
+
+            if let Some(stf) = _stf {
+                *self.thing.lock() = stf;
+            }
         }
 
         if let Ok(command) = self.rx.try_recv() {
@@ -152,7 +156,9 @@ impl Plugin for Audai {
                         let diff_value = diff.load(Ordering::Relaxed);
                         ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
 
-                        let points = thing.iter().map(|x| [x.freq, x.value]).collect();
+                        // Get the latest frequency data
+                        let latest_data = thing.lock().clone();
+                        let points = latest_data.iter().map(|x| [x.freq, x.value]).collect();
 
                         let plot_points = PlotPoints::new(points);
 
@@ -165,11 +171,10 @@ impl Plugin for Audai {
                             CoordinatesFormatter::new(|_, _| String::new());
 
                         // Display the plot
-                        Plot::new("Rolling Waveform Plot")
-                            .view_aspect(4.0) // Adjust aspect ratio if necessary
-                            .auto_bounds(Vec2b::new(true, false)) // Disable auto bounds for y-axis, keep x-axis auto-bounds
-                            .show_axes(false)
-                            .show_grid(false)
+                        Plot::new("STF Display")
+                            .auto_bounds(Vec2b::new(true, true)) // Disable auto bounds for y-axis, keep x-axis auto-bounds
+                            .show_axes(true)
+                            .show_grid(true)
                             .show_background(false)
                             .allow_zoom(false)
                             .allow_drag(false)

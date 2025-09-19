@@ -22,7 +22,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: xwin-cache
-          key: xwin-cache
+          key: target/xwin-cache
 
       - name: Install Linux Deps
         run: ./scripts/install-deps.sh

@@ -67,7 +67,7 @@ pub fn fft_audio(audio: &[f64], sample_rate: f64) -> Vec<FreqValue> {
         .collect()
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct FreqValue {
     pub freq: f64,
     pub value: f64,

@@ -87,6 +87,7 @@ uuid = { version = "1.16.0", features = ["v4"] }
 egui_plot = "0.31.0"
 rand_distr = "0.5.1"
 
+
 anyhow = "1.0"
 cargo_metadata = "0.18.1"
 goblin = "0.6.1"
@@ -94,3 +95,4 @@ goblin = "0.6.1"
 reflink = { git = "https://github.com/nicokoch/reflink.git", rev = "e8d93b465f5d9ad340cd052b64bbc77b8ee107e2" }
 serde = { version = "1.0", features = ["derive"] }
 toml = "0.7.2"
+

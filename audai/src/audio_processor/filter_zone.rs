@@ -101,13 +101,15 @@ impl FilterZone {
         if self.current_chain_index == CHAINS_PER_GENERATION {
             self.next_generation();
         }
+
         if let Some(id) = self.current_population_ids.get(self.current_chain_index)
             && let Some(chain) = self.chain_pool.get(id)
         {
             self.current_chain = Some(chain.clone());
             nih_log!("new chain set {:?}", self.current_chain);
             return chain.get_transfer_function(FC_MIN, FC_MAX, 4);
-        }
+
+     
 
         Vec::new()
     }

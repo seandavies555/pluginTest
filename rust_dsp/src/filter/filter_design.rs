@@ -17,6 +17,7 @@ const GAIN_MIN: f32 = -15.0;
 const Q_MAX: f32 = 5.0;
 /// Min bell filter Q.
 const Q_MIN: f32 = 1.4;
+
 #[allow(dead_code)]
 const STDEV_FC: f32 = 0.5 * 0.5;
 #[allow(dead_code)]

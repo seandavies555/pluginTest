@@ -54,15 +54,15 @@ wildcard_imports = "allow"
 atomic_float = "1.1.0"
 circular-buffer = { version = "1.1.0" }
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
-nih_plug_egui =  { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
+
 num = { version = "0.4.3" }
 parking_lot = "0.12.3"
 rand = { version =  "0.9.1" }
 realfft = { version = "3.4.0" }
 uuid = { version = "1.16.0", features = ["v4"] }
-egui_plot = "0.31.0"
-rand_distr = "0.5.1"
 
+rand_distr = "0.5.1"
+crossbeam = "0.8.4"
 
 anyhow = "1.0"
 cargo_metadata = "0.18.1"

@@ -12,11 +12,11 @@ workspace = true
 
 [dependencies]
 nih_plug.workspace = true
-nih_plug_egui.workspace = true
+
 parking_lot.workspace = true
 uuid.workspace = true
 rand.workspace = true
 circular-buffer.workspace = true
 realfft.workspace = true
 rust_dsp = { path = "../rust_dsp" }
-egui_plot.workspace = true
+

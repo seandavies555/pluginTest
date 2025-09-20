@@ -2,12 +2,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 
 use audio_processor::AudioProcessor;
-use egui_plot::{CoordinatesFormatter, Corner, Line, Plot, PlotPoints, PlotUi};
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-use nih_plug_egui::egui::{self, Vec2, Vec2b};
-use nih_plug_egui::resizable_window::ResizableWindow;
-use nih_plug_egui::{EguiState, create_egui_editor};
 use rust_dsp::FreqValue;
 
 mod audio_processor;
@@ -18,13 +14,12 @@ pub enum Commands {
 }
 #[derive(Params)]
 pub struct AudaiParams {
-    #[persist = "editor-state"]
-    editor_state: Arc<EguiState>,
+    _editor_state: Arc<bool>,
 }
 
 impl Default for AudaiParams {
     fn default() -> Self {
-        Self { editor_state: EguiState::from_size(800, 480) }
+        Self { _editor_state: Arc::new(false) }
     }
 }
 
@@ -33,23 +28,23 @@ pub struct Audai {
 
     audio_processor: Option<AudioProcessor>,
     rx: mpsc::Receiver<Commands>,
-    tx: mpsc::Sender<Commands>,
+
     diff: Arc<AtomicF32>,
 
-    thing: Arc<parking_lot::Mutex<Vec<FreqValue>>>,
+    transmitter: Option<crossbeam::channel::Sender<Vec<FreqValue>>>,
 }
 
 impl Default for Audai {
     fn default() -> Self {
-        let (tx, rx) = mpsc::channel();
+        let (_tx, rx) = mpsc::channel();
 
         Self {
             params: Arc::new(AudaiParams::default()),
             audio_processor: None,
-            tx,
+
             rx,
+            transmitter: None,
             diff: Arc::new(AtomicF32::new(0.0)),
-            thing: Arc::new(parking_lot::Mutex::new(Vec::new())),
         }
     }
 }
@@ -121,8 +116,10 @@ impl Plugin for Audai {
                 self.diff.store(diff, Ordering::Relaxed);
             }
 
-            if let Some(stf) = _stf {
-                *self.thing.lock() = stf;
+            if let Some(stf) = _stf
+                && let Some(tx) = &self.transmitter
+            {
+                let _ = tx.send(stf);
             }
         }
 
@@ -134,59 +131,7 @@ impl Plugin for Audai {
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        let params = self.params.clone();
-
-        let egui_state = params.editor_state.clone();
-        let diff = self.diff.clone();
-        let transmitter = self.tx.clone();
-        let thing = self.thing.clone();
-
-        create_egui_editor(
-            self.params.editor_state.clone(),
-            (),
-            |_, _| {},
-            move |egui_ctx, _setter, _state| {
-                ResizableWindow::new("res-wind").min_size(Vec2::new(800.0, 480.0)).show(
-                    egui_ctx,
-                    egui_state.as_ref(),
-                    |ui| {
-                        if ui.add(egui::Button::new("click me")).clicked() {
-                            let _ = transmitter.send(Commands::ClickedUI);
-                        }
-                        let diff_value = diff.load(Ordering::Relaxed);
-                        ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
-
-                        // Get the latest frequency data
-                        let latest_data = thing.lock().clone();
-                        let points = latest_data.iter().map(|x| [x.freq, x.value]).collect();
-
-                        let plot_points = PlotPoints::new(points);
-
-                        // Create a line from the points
-                        let line = Line::new(plot_points);
-
-                        // this didn't do what I wanted it to do but I think it's something along
-                        // these lines
-                        let no_coordinates_formatter =
-                            CoordinatesFormatter::new(|_, _| String::new());
-
-                        // Display the plot
-                        Plot::new("STF Display")
-                            .auto_bounds(Vec2b::new(true, true)) // Disable auto bounds for y-axis, keep x-axis auto-bounds
-                            .show_axes(true)
-                            .show_grid(true)
-                            .show_background(false)
-                            .allow_zoom(false)
-                            .allow_drag(false)
-                            .allow_scroll(false)
-                            .coordinates_formatter(Corner::LeftBottom, no_coordinates_formatter) // Disable coordinates display
-                            .show(ui, |plot_ui: &mut PlotUi| {
-                                plot_ui.line(line);
-                            });
-                    },
-                );
-            },
-        )
+        None
     }
 }
 

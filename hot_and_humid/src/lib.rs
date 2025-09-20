@@ -2,18 +2,17 @@ use std::sync::Arc;
 
 use audio_processor::AudioProcessor;
 use nih_plug::prelude::*;
-use nih_plug_egui::EguiState;
 
 mod audio_processor;
 
 #[derive(Params)]
 pub struct HotAndHumidParams {
-    _editor_state: Arc<EguiState>,
+    _editor_state: Arc<bool>,
 }
 
 impl Default for HotAndHumidParams {
     fn default() -> Self {
-        Self { _editor_state: EguiState::from_size(800, 480) }
+        Self { _editor_state: Arc::new(false) }
     }
 }
 

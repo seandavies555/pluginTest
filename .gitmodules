@@ -1,0 +1,3 @@
+[submodule "nih-plug"]
+	path = nih-plug
+	url = git@github.com:robbert-vdh/nih-plug.git

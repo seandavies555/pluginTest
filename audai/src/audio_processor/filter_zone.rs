@@ -91,13 +91,13 @@ impl FilterZone {
             current_chain_scores.push(score);
             if current_chain_scores.len() == SCORES_NEEDED {
                 self.current_chain_index += 1;
-                return Some(self.set_chain_from_index());
+                return self.set_chain_from_index();
             }
         }
         None
     }
 
-    fn set_chain_from_index(&mut self) -> Vec<FreqValue> {
+    fn set_chain_from_index(&mut self) -> Option<Vec<FreqValue>> {
         if self.current_chain_index == CHAINS_PER_GENERATION {
             self.next_generation();
         }
@@ -106,11 +106,10 @@ impl FilterZone {
             && let Some(chain) = self.chain_pool.get(id)
         {
             self.current_chain = Some(chain.clone());
-            nih_log!("new chain set {:?}", self.current_chain);
-            return chain.get_transfer_function(FC_MIN, FC_MAX, 4);
+            return Some(chain.get_transfer_function(FC_MIN, FC_MAX, 4));
         }
 
-        Vec::new()
+        None
     }
 
     fn next_generation(&mut self) {

@@ -37,7 +37,6 @@ impl FilterChain {
         sample_2 as f32
     }
 
-    #[allow(unused_variables)]
     pub fn get_transfer_function(
         &self,
         min_f: u32,
@@ -51,7 +50,8 @@ impl FilterChain {
         let mut freqs = vec![];
 
         for i in 0..values {
-            let freq = f32::powf(min_f as f32, 1.0 + i as f32 * values_per_octave as f32);
+            let power = i as f32 * (1.0 / values_per_octave as f32);
+            let freq = 20.0 * f32::powf(2.0, power);
             let response = self.get_transfer_function_at_f(freq);
             freqs.push(FreqValue { freq: freq as f64, value: response as f64 });
         }

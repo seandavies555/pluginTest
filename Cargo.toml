@@ -1,22 +1,11 @@
 [workspace]
-members = ["audai", "rust_dsp", "xtask"]
-resolver = "2"
+members = ["audai", "rust_dsp", "xtask", "nih_plug_xtask", "hot_and_humid", "nih_plug_webview"]
+exclude = ["nih-plug"]
+resolver = "3"
 
 [workspace.lints.rust]
 keyword_idents = { level = "warn", priority = -1 }
 
-absolute_paths_not_starting_with_crate = "warn"
-deprecated_in_future = "warn"
-explicit_outlives_requirements = "allow"
-let_underscore_drop = "allow"
-meta_variable_misuse = "allow"
-missing_abi = "allow"
-missing_copy_implementations = "allow"
-missing_debug_implementations = "allow"
-rust_2021_incompatible_closure_captures = "allow"
-rust_2021_incompatible_or_patterns = "allow"
-rust_2021_prefixes_incompatible_syntax = "allow"
-rust_2021_prelude_collisions = "allow"
 trivial_casts = "warn"
 trivial_numeric_casts = "warn"
 unsafe_op_in_unsafe_fn = "warn"
@@ -29,7 +18,6 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
 arc_with_non_send_sync = "allow"
-borrow_as_ptr = "allow"
 cast_lossless = "allow"
 cast_possible_truncation = "allow"
 cast_possible_wrap = "allow"
@@ -40,50 +28,60 @@ default_trait_access = "allow"
 doc_lazy_continuation = "allow"
 expl_impl_clone_on_copy = "allow"
 explicit_deref_methods = "allow"
-explicit_iter_loop = "allow"
 float_cmp = "allow"
-if_not_else = "allow"
 ignored_unit_patterns = "allow"
 inconsistent_struct_constructor = "allow"
-items_after_statements = "allow"
 manual_assert = "allow"
-match_bool = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
-needless_pass_by_value = "allow"
 needless_raw_string_hashes = "allow"
 neg_multiply = "allow"
 no_effect_underscore_binding = "allow"
 ptr_as_ptr = "allow"
 ptr_cast_constness = "allow"
-range_plus_one = "allow"
-redundant_closure_call = "allow"
-redundant_closure_for_method_calls = "allow"
-semicolon_if_nothing_returned = "allow"
 similar_names = "allow"
-single_match_else = "allow"
 too_many_lines = "allow"
 trait_duplication_in_bounds = "allow"
 transmute_ptr_to_ptr = "allow"
 unnecessary_box_returns = "allow"
-unnecessary_wraps = "allow"
 unreadable_literal = "allow"
 unused_self = "allow"
 used_underscore_binding = "allow"
 wildcard_imports = "allow"
 
+return_self_not_must_use = "allow"
+
 [workspace.dependencies]
+anyhow = "1.0"
 atomic_float = "1.1.0"
+baseview = { git = "https://github.com/RustAudio/baseview" }
+cargo_metadata = "0.18.1"
 circular-buffer = { version = "1.1.0" }
-nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
-nih_plug_egui =  { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
-nih_plug_xtask = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "400eb3156f221073fbcaf95607b56842272d134b" }
+clack-extensions = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0", features = ["clack-plugin", "audio-ports", "gui", "note-ports", "params", "raw-window-handle_06", "state"] }
+clack-plugin = { git = "https://github.com/prokopyl/clack.git" }
+clap-wrapper = { git = "https://github.com/blepfx/clap-wrapper-rs" }
+crossbeam = "0.8.4"
+goblin = "0.6.1"
+keyboard-types = "0.6.2"
+log = "0.4"
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "28b149ec4d62757d0b448809148a0c3ca6e09a95" }
+nih_plug_vizia = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "28b149ec4d62757d0b448809148a0c3ca6e09a95" }
 num = { version = "0.4.3" }
+open = "5.3.2"
 parking_lot = "0.12.3"
 rand = { version =  "0.9.1" }
-realfft = { version = "3.4.0" }
-uuid = { version = "1.16.0", features = ["v4"] }
-egui_plot = "0.31.0"
 rand_distr = "0.5.1"
+raw-window-handle = "0.5"
+realfft = { version = "3.4.0" }
+reflink = { git = "https://github.com/nicokoch/reflink.git", rev = "e8d93b465f5d9ad340cd052b64bbc77b8ee107e2" }
+semver = "1.0.14"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+simplelog = "0.12"
+tokio = { version = "1.47", features = ["full"] }
+toml = "0.7.2"
+triple_buffer = "6.0"
+uuid = { version = "1.16.0", features = ["v4"] }
+wry = "0.35.1"

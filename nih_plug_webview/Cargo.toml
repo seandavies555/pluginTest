@@ -1,0 +1,21 @@
+[package]
+name = "nih_plug_webview"
+version = "0.0.0"
+edition  = "2024"
+authors = ["Max Huttunen <max.huttunen@gmail.com>"]
+license = "ISC"
+
+description = "An adapter to use webview GUIs with NIH-plug"
+
+[dependencies]
+baseview.workspace = true
+crossbeam.workspace = true
+keyboard-types.workspace = true
+nih_plug.workspace = true
+parking_lot.workspace = true
+raw-window-handle.workspace = true
+serde_json.workspace = true
+wry.workspace = true
+
+[lints]
+workspace = true

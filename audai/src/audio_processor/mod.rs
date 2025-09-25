@@ -2,10 +2,12 @@ use std::f32;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
-use buffer_zone::{BufferZone, BufferZoneCmd};
+use buffer_zone::BufferZoneCmd;
 use filter_zone::FilterZone;
 use nih_plug::prelude::*;
 use rust_dsp::FreqValue;
+
+use crate::audio_processor::buffer_zone::start_tokio;
 
 pub mod buffer_zone;
 pub mod chain;
@@ -14,13 +16,7 @@ pub mod filter_zone;
 const TWO_PI: f32 = f32::consts::PI * 2.0;
 
 pub struct AudioProcessor {
-    /// Current audio io layout.
-    audio_io_layout: AudioIOLayout,
-
-    /// Current buffer config.
-    buffer_config: BufferConfig,
-
-    buffer_zone_tx: mpsc::Sender<BufferZoneCmd>,
+    buffer_zone_tx: tokio::sync::mpsc::Sender<BufferZoneCmd>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
@@ -36,26 +32,20 @@ pub(crate) enum AudioProcessorCmd {
 impl AudioProcessor {
     /// Create a new `AudioProcessor`.
     pub fn new(audio_io_layout: AudioIOLayout, buffer_config: BufferConfig) -> Self {
+        nih_log!("new audio processor created");
         let no_of_aux = match audio_io_layout.aux_input_ports.first() {
             Some(number) => number.get() as usize,
             None => 2,
         };
 
-        let (buffer_zone_tx, buffer_zone_rx) = mpsc::channel();
+        let (buffer_zone_tx, buffer_zone_rx) = tokio::sync::mpsc::channel(128);
         let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
 
-        let mut buffer_zone = BufferZone::new(
-            no_of_aux,
-            buffer_config.sample_rate,
-            buffer_zone_rx,
-            audio_processor_tx,
-        );
-
-        let handle = std::thread::spawn(move || buffer_zone.main());
+        let handle = std::thread::spawn(move || {
+            start_tokio(no_of_aux, buffer_config.sample_rate, buffer_zone_rx, audio_processor_tx);
+        });
 
         Self {
-            audio_io_layout,
-            buffer_config,
             buffer_zone_tx,
             rx: audio_processor_rx,
             _handle: handle,
@@ -70,6 +60,10 @@ impl AudioProcessor {
         audio: &mut Buffer,
         aux_inputs: &mut AuxiliaryBuffers,
     ) -> (Option<f32>, Option<Vec<FreqValue>>) {
+        if self._handle.is_finished() {
+            nih_log!("other thread has stopped");
+        }
+
         self.send_audio_to_other(audio, aux_inputs);
 
         // Apply the currently active chain to the audio.
@@ -108,15 +102,11 @@ impl AudioProcessor {
             }
         }
 
-        let _ =
-            self.buffer_zone_tx.send(BufferZoneCmd::Audio { mono_audio, aux_inputs: aux_things });
-    }
-
-    pub fn regen_filters(&mut self) {
-        let channels = unsafe {
-            self.audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2))
-        };
-
-        self.filter_zone.regen_filters(channels.get(), self.buffer_config.sample_rate as f64);
+        if let Err(e) = self
+            .buffer_zone_tx
+            .try_send(BufferZoneCmd::Audio { mono_audio, aux_inputs: aux_things })
+        {
+            nih_error!("error sending audio to buffer zone  {:?}", e);
+        }
     }
 }

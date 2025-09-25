@@ -11,15 +11,18 @@ pub const FC_MIN: u32 = 20;
 /// Max bell filter gain.
 const GAIN_MAX: f32 = 0.0;
 /// Min bell filter gain.
-const GAIN_MIN: f32 = -15.0;
+const GAIN_MIN: f32 = -10.0;
 
 /// Max bell filter Q.
 const Q_MAX: f32 = 5.0;
 /// Min bell filter Q.
 const Q_MIN: f32 = 1.4;
 
+#[allow(dead_code)]
 const STDEV_FC: f32 = 0.5 * 0.5;
+#[allow(dead_code)]
 const STDEV_GAIN: f32 = 2.0 * 0.5;
+#[allow(dead_code)]
 const STDEV_Q: f32 = 0.5 * 0.5;
 use crate::TWO_PI;
 
@@ -167,6 +170,7 @@ impl FilterDesign {
         }
     }
 
+    #[must_use]
     pub fn create_mutation(&self) -> Self {
         let mut rng = rand::rng();
 

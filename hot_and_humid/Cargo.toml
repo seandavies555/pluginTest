@@ -1,0 +1,15 @@
+[package]
+name = "hot_and_humid"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+nih_plug.workspace = true
+parking_lot.workspace = true

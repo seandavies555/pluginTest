@@ -72,16 +72,10 @@ impl FilterZone {
         if let Some(chain) = self.current_chain.as_mut() {
             for channel_samples in audio.iter_samples() {
                 for (channel_no, sample) in channel_samples.into_iter().enumerate() {
-                    *sample = chain.supply_sample(*sample, channel_no)
+                    *sample = chain.supply_sample(*sample, channel_no);
                 }
             }
         }
-    }
-
-    pub(crate) fn regen_filters(&mut self, channels: u32, fs: f64) {
-        let chain = FilterChain::new_random_filters(FILTERS_PER_CHAIN, fs, channels as usize);
-
-        self.current_chain = Some(chain);
     }
 
     pub(crate) fn supply_filter_score(&mut self, score: f32) -> Option<Vec<FreqValue>> {
@@ -91,31 +85,32 @@ impl FilterZone {
             current_chain_scores.push(score);
             if current_chain_scores.len() == SCORES_NEEDED {
                 self.current_chain_index += 1;
-                return Some(self.set_chain_from_index());
+                return self.set_chain_from_index();
             }
         }
         None
     }
 
-    fn set_chain_from_index(&mut self) -> Vec<FreqValue> {
+    fn set_chain_from_index(&mut self) -> Option<Vec<FreqValue>> {
         if self.current_chain_index == CHAINS_PER_GENERATION {
             self.next_generation();
         }
-        if let Some(id) = self.current_population_ids.get(self.current_chain_index) {
-            if let Some(chain) = self.chain_pool.get(id) {
-                self.current_chain = Some(chain.clone());
-                nih_log!("new chain set {:?}", self.current_chain);
-                return chain.get_transfer_function(FC_MIN, FC_MAX, 4);
-            }
+
+        if let Some(id) = self.current_population_ids.get(self.current_chain_index)
+            && let Some(chain) = self.chain_pool.get(id)
+        {
+            self.current_chain = Some(chain.clone());
+            return Some(chain.get_transfer_function(FC_MIN, FC_MAX, 4));
         }
 
-        Vec::new()
+        None
     }
+
     fn next_generation(&mut self) {
         // calculate average score for each chain.
 
         let mut scores = vec![];
-        for set in self.current_population_scores.iter() {
+        for set in &self.current_population_scores {
             let sum: f32 = Iterator::sum(set.iter());
             scores.push(sum);
         }

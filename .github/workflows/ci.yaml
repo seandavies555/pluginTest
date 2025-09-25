@@ -18,8 +18,17 @@ jobs:
           cache-all-crates: true
           cache-on-failure: true
 
-      - name: Install Deps
+      - name: Cache xwin
+        uses: actions/cache@v4
+        with:
+          path: xwin-cache
+          key: target/xwin-cache
+
+      - name: Install Linux Deps
         run: ./scripts/install-deps.sh
+
+      - name: Install Cargo Deps
+        run: ./scripts/install-cargo-deps.sh
 
       - name: Check Formatting
         run: cargo fmt --all -- --check
@@ -38,3 +47,12 @@ jobs:
 
       - name: Deny
         run: cargo deny check
+
+      - name: Make Windows VST3
+        run: cargo xtask bundle audai --target x86_64-pc-windows-msvc
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundled
+          path: target/bundled

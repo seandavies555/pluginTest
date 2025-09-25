@@ -1,5 +1,6 @@
 use std::f32;
 use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use circular_buffer::{CircularBuffer, Iter};
 use nih_plug::prelude::*;
@@ -7,6 +8,9 @@ use realfft::num_complex::ComplexFloat;
 use realfft::num_traits::Signed;
 use realfft::{RealFftPlanner, RealToComplex};
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc::Receiver;
+use tokio::time;
 
 use super::{AudioProcessorCmd, TWO_PI};
 pub const SAMPLE_RATE: usize = 48000;
@@ -28,7 +32,7 @@ pub struct BufferZone {
 
     fs: f32,
 
-    rx: mpsc::Receiver<BufferZoneCmd>,
+    rx: Receiver<BufferZoneCmd>,
 
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
 
@@ -40,11 +44,22 @@ pub(crate) enum BufferZoneCmd {
     Audio { mono_audio: Vec<f32>, aux_inputs: Vec<Vec<f32>> },
 }
 
+pub(crate) fn start_tokio(
+    no_aux_buffers: usize,
+    fs: f32,
+    rx: Receiver<BufferZoneCmd>,
+    audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+) {
+    let mut buffer_zone = BufferZone::new(no_aux_buffers, fs, rx, audio_processor_tx);
+    let rt = Runtime::new().unwrap();
+    rt.block_on(buffer_zone.main());
+}
+
 impl BufferZone {
-    pub fn new(
+    pub(crate) fn new(
         no_aux_buffers: usize,
         fs: f32,
-        rx: mpsc::Receiver<BufferZoneCmd>,
+        rx: Receiver<BufferZoneCmd>,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
@@ -75,38 +90,41 @@ impl BufferZone {
         }
     }
 
-    pub fn main(&mut self) {
+    pub async fn main(&mut self) {
         loop {
-            if let Ok(message) = self.rx.recv() {
-                match message {
-                    BufferZoneCmd::Audio { mono_audio, aux_inputs } => {
-                        self.push_audio_to_buffers(mono_audio, aux_inputs);
-                        if self.samples_since_calc >= FFT_SIZE {
-                            self.compare_aux_with_audio();
-                            self.samples_since_calc = 0;
+            tokio::select! {
+                Some(message) = self.rx.recv() => {
+                    match message {
+                        BufferZoneCmd::Audio { mono_audio, aux_inputs } => {
+
+                            self.push_audio_to_buffers(&mono_audio, &aux_inputs);
+                            if self.samples_since_calc >= FFT_SIZE {
+                                self.compare_aux_with_audio();
+                                self.samples_since_calc = 0;
+                            }
                         }
                     }
                 }
+                _ = time::sleep(Duration::from_millis(50)) => {}
             }
         }
     }
 
-    pub fn push_audio_to_buffers(&mut self, mono_audio: Vec<f32>, aux_inputs: Vec<Vec<f32>>) {
+    pub fn push_audio_to_buffers(&mut self, mono_audio: &[f32], aux_inputs: &[Vec<f32>]) {
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(aux_channel);
             }
         }
 
-        self.ref_audio_mono_buffer.extend_from_slice(&mono_audio);
+        self.ref_audio_mono_buffer.extend_from_slice(mono_audio);
         self.samples_since_calc += mono_audio.len();
     }
 
     pub fn compare_aux_with_audio(&mut self) {
-        nih_log!("");
         let mut aux_spectrums = Vec::new();
 
-        for aux_channel in self.aux_circular_buffers.iter() {
+        for aux_channel in &self.aux_circular_buffers {
             aux_spectrums.push(fft_and_make_readable(
                 aux_channel.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE),
                 &self.planned_fft,
@@ -122,21 +140,25 @@ impl BufferZone {
 
         let ref_avg = get_avg(&ref_spectrum);
 
-        for aux_spectrum in aux_spectrums.iter_mut() {
+        for aux_spectrum in &mut aux_spectrums {
             level_match(ref_avg, aux_spectrum);
         }
 
         let mut total_score = 0.0;
-        for aux_spectrum in aux_spectrums.iter() {
+        for aux_spectrum in &aux_spectrums {
             let score = get_score_for_aux_spectrum(&ref_spectrum, aux_spectrum);
             total_score += score;
         }
 
         let average_score = total_score / aux_spectrums.len() as f32;
 
-        nih_log!("average score is {average_score}dB");
-
         let _ = self.audio_processor_tx.send(AudioProcessorCmd::AudioDiffResult(average_score));
+    }
+}
+
+impl Drop for BufferZone {
+    fn drop(&mut self) {
+        nih_log!("buffer zone dropped");
     }
 }
 
@@ -151,7 +173,6 @@ fn get_score_for_aux_spectrum(ref_spectrum: &[FreqValue], aux_spectrum: &[FreqVa
 fn level_match(reference_avg: f64, aux_spectrum: &mut [FreqValue]) {
     let aux_average = get_avg(aux_spectrum);
     let diff = reference_avg - aux_average;
-    nih_log!("reference avg = {} aux_average = {} diff = {}", reference_avg, aux_average, diff);
 
     for value in aux_spectrum.iter_mut() {
         value.value += diff as f32;
@@ -206,12 +227,12 @@ fn fft_and_make_readable(
         })
         .collect();
 
-    smoothen_fft_octaves(raw)
+    smoothen_fft_octaves(&raw)
 }
 
 const OCT_FRAC: f64 = 1.0 / 6.0;
 
-fn smoothen_fft_octaves(raw: Vec<FreqValue>) -> Vec<FreqValue> {
+fn smoothen_fft_octaves(raw: &[FreqValue]) -> Vec<FreqValue> {
     let fc_min = FC_MIN;
     let fc_max = FC_MAX;
 
@@ -252,7 +273,7 @@ fn get_avg(thing: &[FreqValue]) -> f64 {
     let mut sum = 0.0;
     let length = thing.len();
 
-    for value in thing.iter() {
+    for value in thing {
         if !value.value.is_finite() {
             nih_error!("error in get_avg {} reported as a value", value.value);
         }

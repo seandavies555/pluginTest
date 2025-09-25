@@ -1,29 +1,56 @@
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, mpsc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
+use atomic_float::AtomicF32;
 use audio_processor::AudioProcessor;
-use egui_plot::{CoordinatesFormatter, Corner, Line, Plot, PlotPoints, PlotUi};
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-use nih_plug_egui::egui::{self, Vec2, Vec2b};
-use nih_plug_egui::resizable_window::ResizableWindow;
-use nih_plug_egui::{EguiState, create_egui_editor};
 use rust_dsp::FreqValue;
+use triple_buffer::TripleBuffer;
 
 mod audio_processor;
+mod editor;
 
-pub enum Commands {
-    ClickedUI,
-}
+use crate::editor::Data;
+
 #[derive(Params)]
 pub struct AudaiParams {
-    #[persist = "editor-state"]
-    editor_state: Arc<EguiState>,
+    /// This plugin really doesn't need its own bypass parameter, but it's still useful to have a
+    /// dedicated one so it can be shown in the GUI. This is linked to the host's bypass if the
+    /// host supports it.
+    #[id = "bypass"]
+    pub bypass: BoolParam,
+
+    #[id = "gain"]
+    pub gain: FloatParam,
+    gain_value_changed: Arc<AtomicBool>,
 }
 
 impl Default for AudaiParams {
     fn default() -> Self {
-        Self { editor_state: EguiState::from_size(800, 480) }
+        let gain_value_changed = Arc::new(AtomicBool::new(false));
+        let v = gain_value_changed.clone();
+        let param_callback = Arc::new(move |_: f32| {
+            v.store(true, Ordering::Relaxed);
+        });
+        Self {
+            bypass: BoolParam::new("Bypass", false),
+            gain: FloatParam::new(
+                "Gain",
+                util::db_to_gain(0.0),
+                FloatRange::Skewed {
+                    min: util::db_to_gain(-30.0),
+                    max: util::db_to_gain(30.0),
+                    factor: FloatRange::gain_skew_factor(-30.0, 30.0),
+                },
+            )
+            .with_smoother(SmoothingStyle::Logarithmic(50.0))
+            .with_unit(" dB")
+            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
+            .with_string_to_value(formatters::s2v_f32_gain_to_db())
+            .with_callback(param_callback.clone()),
+            gain_value_changed,
+        }
     }
 }
 
@@ -31,36 +58,27 @@ pub struct Audai {
     params: Arc<AudaiParams>,
 
     audio_processor: Option<AudioProcessor>,
-    rx: mpsc::Receiver<Commands>,
-    tx: mpsc::Sender<Commands>,
+
     diff: Arc<AtomicF32>,
 
-    thing: Arc<Vec<FreqValue>>,
+    /// When the GUI is open we compute the spectrum on the audio thread and send it to the GUI.
+    triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
+    /// This can be cloned and moved into the editor.
+    triple_buffer_output: Arc<Mutex<triple_buffer::Output<Vec<FreqValue>>>>,
 }
 
 impl Default for Audai {
     fn default() -> Self {
-        let (tx, rx) = mpsc::channel();
+        let (triple_buffer_input, triple_buffer_output) =
+            TripleBuffer::new(&Vec::with_capacity(40)).split();
 
         Self {
             params: Arc::new(AudaiParams::default()),
             audio_processor: None,
-            tx,
-            rx,
-            diff: Arc::new(AtomicF32::new(0.0)),
-            thing: Arc::new(Vec::new()),
-        }
-    }
-}
 
-impl Audai {
-    fn handle_command(&mut self, command: Commands) {
-        match command {
-            Commands::ClickedUI => {
-                if let Some(processor) = self.audio_processor.as_mut() {
-                    processor.regen_filters();
-                }
-            }
+            diff: Arc::new(AtomicF32::new(0.0)),
+            triple_buffer_input,
+            triple_buffer_output: Arc::new(Mutex::new(triple_buffer_output)),
         }
     }
 }
@@ -102,7 +120,10 @@ impl Plugin for Audai {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
-        self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
+        nih_log!("initialise called");
+        if self.audio_processor.is_none() {
+            self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
+        }
 
         true
     }
@@ -114,73 +135,24 @@ impl Plugin for Audai {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(ref mut processor) = self.audio_processor {
-            let (diff, _stf) = processor.supply_audio(buffer, aux);
+            let (diff, stf) = processor.supply_audio(buffer, aux);
 
             if let Some(diff) = diff {
                 self.diff.store(diff, Ordering::Relaxed);
             }
-        }
 
-        if let Ok(command) = self.rx.try_recv() {
-            self.handle_command(command);
+            if let Some(stf) = stf {
+                self.triple_buffer_input.write(stf);
+            }
         }
 
         ProcessStatus::Normal
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        let params = self.params.clone();
-
-        let egui_state = params.editor_state.clone();
-        let diff = self.diff.clone();
-        let transmitter = self.tx.clone();
-        let thing = self.thing.clone();
-
-        create_egui_editor(
-            self.params.editor_state.clone(),
-            (),
-            |_, _| {},
-            move |egui_ctx, _setter, _state| {
-                ResizableWindow::new("res-wind").min_size(Vec2::new(800.0, 480.0)).show(
-                    egui_ctx,
-                    egui_state.as_ref(),
-                    |ui| {
-                        if ui.add(egui::Button::new("click me")).clicked() {
-                            let _ = transmitter.send(Commands::ClickedUI);
-                        }
-                        let diff_value = diff.load(Ordering::Relaxed);
-                        ui.add(egui::widgets::Label::new(format!("diff is {diff_value} dB")));
-
-                        let points = thing.iter().map(|x| [x.freq, x.value]).collect();
-
-                        let plot_points = PlotPoints::new(points);
-
-                        // Create a line from the points
-                        let line = Line::new(plot_points);
-
-                        // this didn't do what I wanted it to do but I think it's something along
-                        // these lines
-                        let no_coordinates_formatter =
-                            CoordinatesFormatter::new(|_, _| String::new());
-
-                        // Display the plot
-                        Plot::new("Rolling Waveform Plot")
-                            .view_aspect(4.0) // Adjust aspect ratio if necessary
-                            .auto_bounds(Vec2b::new(true, false)) // Disable auto bounds for y-axis, keep x-axis auto-bounds
-                            .show_axes(false)
-                            .show_grid(false)
-                            .show_background(false)
-                            .allow_zoom(false)
-                            .allow_drag(false)
-                            .allow_scroll(false)
-                            .coordinates_formatter(Corner::LeftBottom, no_coordinates_formatter) // Disable coordinates display
-                            .show(ui, |plot_ui: &mut PlotUi| {
-                                plot_ui.line(line);
-                            });
-                    },
-                );
-            },
-        )
+        let data = Data { spectrum: self.triple_buffer_output.clone() };
+        // crate::editor::create(data, self.params.editor_state.clone())
+        Some(editor::editor2(data, self.params.clone()))
     }
 }
 

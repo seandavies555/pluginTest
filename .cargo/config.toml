@@ -3,3 +3,7 @@ lint = "clippy --all-targets --color always "
 lint_fix = "clippy --all-targets --fix --allow-dirty --allow-staged --color always "
 format = " +nightly fmt"
 xtask = "run --package xtask --release --"
+build_windows = "xwin build --target x86_64-pc-windows-msvc"
+
+[env]
+XWIN_CACHE_DIR = "target/xwin-cache"

@@ -1,6 +1,6 @@
 #!/bin/bash
 
 sudo apt update
-sudo apt install libglew-dev libx11-xcb-dev libxcursor-dev libasound2-dev libjack-dev libxcb-icccm4-dev libxcb-dri2-0-dev libx11-dev libxcb1-dev libgl1-mesa-dev -y
+sudo apt install glib2.0 libglew-dev libx11-xcb-dev libxcursor-dev libasound2-dev libjack-dev libxcb-icccm4-dev libxcb-dri2-0-dev libx11-dev libxcb1-dev libgl1-mesa-dev -y
 
 

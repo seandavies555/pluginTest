@@ -25,7 +25,7 @@ jobs:
         run: ./scripts/install-cargo-deps.sh
 
       - name: Make Windows VST3 (has to go first to build the UI)
-        run: cargo xtask bundle audai --target x86_64-pc-windows-msvc
+        run: ./scripts/vst3-windows-make
 
       - name: Check Formatting
         run: cargo fmt --all -- --check

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { StfGraph } from './components/StfGraph';
-import { Controls } from './components/Controls';
+
 import {
   PluginMessage,
   ParamChangeMessage,
@@ -12,8 +12,6 @@ import {
 
 const App: React.FC = () => {
   const [size, setSize] = useState({ width: 800, height: 600 });
-  const [gainValue, setGainValue] = useState(0);
-  const [gainText, setGainText] = useState('0.0 dB');
   const [stfData, setStfData] = useState<[number, number][]>([]);
   const [isResizing, setIsResizing] = useState(false);
   const [resizeStart, setResizeStart] = useState({
@@ -28,8 +26,8 @@ const App: React.FC = () => {
       case 'param_change': {
         const paramMsg = msg as ParamChangeMessage;
         if (paramMsg.param === 'gain') {
-          setGainValue(paramMsg.value);
-          setGainText(paramMsg.text);
+          // setGainValue(paramMsg.value);
+          // setGainText(paramMsg.text);
         }
         break;
       }
@@ -109,7 +107,7 @@ const App: React.FC = () => {
         position: 'relative',
       }}
     >
-      <Controls gainValue={gainValue} gainText={gainText} />
+      
 
       <div
         style={{

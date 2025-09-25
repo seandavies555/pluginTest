@@ -6,7 +6,7 @@ async function build() {
   const result = await esbuild.build({
     entryPoints: ['src/index.tsx'],
     bundle: true,
-    minify: true,
+    minify: false,
     format: 'iife',
     write: false,
     jsx: 'automatic',

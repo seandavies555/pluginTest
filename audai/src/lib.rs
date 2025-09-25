@@ -120,7 +120,10 @@ impl Plugin for Audai {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
-        self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
+        nih_log!("initialise called");
+        if self.audio_processor.is_none() {
+            self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
+        }
 
         true
     }
@@ -139,7 +142,6 @@ impl Plugin for Audai {
             }
 
             if let Some(stf) = stf {
-                nih_log!("got stf {stf:?}");
                 self.triple_buffer_input.write(stf);
             }
         }

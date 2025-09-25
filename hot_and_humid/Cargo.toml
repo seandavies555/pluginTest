@@ -12,4 +12,3 @@ workspace = true
 
 [dependencies]
 nih_plug.workspace = true
-parking_lot.workspace = true

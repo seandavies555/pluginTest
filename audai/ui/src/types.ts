@@ -30,11 +30,6 @@ export interface SetSizeAction extends PluginAction {
   height: number;
 }
 
-export interface SetGainAction extends PluginAction {
-  type: 'SetGain';
-  value: number;
-}
-
 declare global {
   interface Window {
     onPluginMessage?: (msg: PluginMessage) => void;

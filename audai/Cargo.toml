@@ -16,7 +16,6 @@ circular-buffer.workspace = true
 crossbeam.workspace = true
 nih_plug_webview = { path = "../nih_plug_webview" }
 nih_plug.workspace = true
-parking_lot.workspace = true
 rand.workspace = true
 realfft.workspace = true
 rust_dsp = { path = "../rust_dsp" }

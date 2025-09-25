@@ -96,7 +96,6 @@ dependencies = [
  "crossbeam",
  "nih_plug",
  "nih_plug_webview",
- "parking_lot",
  "rand 0.9.2",
  "realfft",
  "rust_dsp",
@@ -1096,7 +1095,6 @@ name = "hot_and_humid"
 version = "0.1.0"
 dependencies = [
  "nih_plug",
- "parking_lot",
 ]
 
 [[package]]
@@ -1575,7 +1573,6 @@ dependencies = [
  "crossbeam",
  "keyboard-types",
  "nih_plug",
- "parking_lot",
  "raw-window-handle",
  "serde_json",
  "wry",

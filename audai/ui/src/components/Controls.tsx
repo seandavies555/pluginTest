@@ -13,23 +13,29 @@ export const Controls: React.FC<ControlsProps> = ({ gainValue, gainText }) => {
   };
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      marginBottom: '20px',
-      background: '#3a3a3a',
-      padding: '10px',
-      borderRadius: '5px'
-    }}>
-      <div style={{
+    <div
+      style={{
         display: 'flex',
         alignItems: 'center',
-        marginRight: '20px'
-      }}>
-        <label style={{
-          marginRight: '10px',
-          fontSize: '14px'
-        }}>
+        marginBottom: '20px',
+        background: '#3a3a3a',
+        padding: '10px',
+        borderRadius: '5px',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          marginRight: '20px',
+        }}
+      >
+        <label
+          style={{
+            marginRight: '10px',
+            fontSize: '14px',
+          }}
+        >
           Gain:
         </label>
         <input
@@ -41,14 +47,16 @@ export const Controls: React.FC<ControlsProps> = ({ gainValue, gainText }) => {
           onChange={handleGainChange}
           style={{
             width: '150px',
-            marginRight: '10px'
+            marginRight: '10px',
           }}
         />
-        <span style={{
-          fontSize: '12px',
-          color: '#ccc',
-          minWidth: '60px'
-        }}>
+        <span
+          style={{
+            fontSize: '12px',
+            color: '#ccc',
+            minWidth: '60px',
+          }}
+        >
           {gainText}
         </span>
       </div>

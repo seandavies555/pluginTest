@@ -4,7 +4,15 @@
   "private": true,
   "scripts": {
     "build": "node build.js",
-    "lint:fix": "eslint src --ext .ts,.tsx --fix",
+    "lint-check": "npm run tsc && npm run eslint:check && npm run stylelint:check && npm run prettier:check",
+    "lint-check-fix": "npm run tsc && npm run eslint:fix && npm run stylelint:fix && npm run prettier:fix",
+    "tsc": "tsc",
+    "eslint:check": "eslint . --color --max-warnings=0",
+    "eslint:fix": "eslint . --fix --color",
+    "stylelint:check": "stylelint \"src/**/*.css\" --max-warnings=0 --allow-empty-input",
+    "stylelint:fix": "stylelint \"src/**/*.css\" --fix --allow-empty-input",
+    "prettier:check": "prettier --check .",
+    "prettier:fix": "prettier --write --list-different .",
     "format": "prettier --write src/**/*.{ts,tsx}"
   },
   "dependencies": {
@@ -23,6 +31,8 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.21",
     "prettier": "^3.6.2",
+    "stylelint": "^16.24.0",
+    "stylelint-config-standard": "^39.0.0",
     "typescript": "^5.0.0",
     "typescript-eslint": "^8.44.1"
   }

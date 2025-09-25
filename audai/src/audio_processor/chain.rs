@@ -1,6 +1,5 @@
 use rust_dsp::FreqValue;
 use rust_dsp::filter::Filter;
-use rust_dsp::filter::filter_design::FilterDesign;
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone)]
@@ -16,18 +15,6 @@ impl FilterChain {
         Self { id: Uuid::new_v4(), filters }
     }
 
-    pub fn new_random_filters(no_filters: usize, sample_rate: f64, channels: usize) -> Self {
-        let mut filters: Vec<Filter> = Default::default();
-        for _ in 0..no_filters {
-            let filter_design = FilterDesign::new_random(sample_rate);
-
-            let filter = Filter::new_from_existing_design(filter_design, channels as u32);
-            filters.push(filter);
-        }
-
-        Self { id: Uuid::new_v4(), filters }
-    }
-
     pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
         let mut sample_2 = sample as f64;
 
@@ -37,7 +24,6 @@ impl FilterChain {
         sample_2 as f32
     }
 
-    #[allow(unused_variables)]
     pub fn get_transfer_function(
         &self,
         min_f: u32,
@@ -51,7 +37,8 @@ impl FilterChain {
         let mut freqs = vec![];
 
         for i in 0..values {
-            let freq = f32::powf(min_f as f32, 1.0 + i as f32 * values_per_octave as f32);
+            let power = i as f32 * (1.0 / values_per_octave as f32);
+            let freq = 20.0 * f32::powf(2.0, power);
             let response = self.get_transfer_function_at_f(freq);
             freqs.push(FreqValue { freq: freq as f64, value: response as f64 });
         }

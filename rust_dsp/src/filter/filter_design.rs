@@ -11,7 +11,7 @@ pub const FC_MIN: u32 = 20;
 /// Max bell filter gain.
 const GAIN_MAX: f32 = 0.0;
 /// Min bell filter gain.
-const GAIN_MIN: f32 = -15.0;
+const GAIN_MIN: f32 = -10.0;
 
 /// Max bell filter Q.
 const Q_MAX: f32 = 5.0;

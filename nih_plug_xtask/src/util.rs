@@ -39,7 +39,7 @@ pub fn reflink_or_combine<P: AsRef<Path>>(
         _ => anyhow::bail!(
             "Combining multiple binaries is not yet supported for {compilation_target:?}."
         ),
-    };
+    }
 
     Ok(())
 }
@@ -53,11 +53,11 @@ pub fn lipo(inputs: &[&Path], target: &Path) -> Result<()> {
         .args(inputs)
         .status()
         .context("Could not call the 'lipo' binary to create a universal macOS binary")?;
-    if !status.success() {
+    if status.success() {
+        Ok(())
+    } else {
         anyhow::bail!(
             "Could not call the 'lipo' binary to create a universal macOS binary from {inputs:?}",
         );
-    } else {
-        Ok(())
     }
 }

@@ -17,12 +17,7 @@ jobs:
         with:
           cache-all-crates: true
           cache-on-failure: true
-
-      - name: Cache xwin
-        uses: actions/cache@v4
-        with:
-          path: xwin-cache
-          key: target/xwin-cache
+          shared-key: "key"
 
       - name: Install Linux Deps
         run: ./scripts/install-deps.sh

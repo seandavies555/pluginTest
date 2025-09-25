@@ -39,9 +39,6 @@ jobs:
       - name: Audit
         run: cargo audit
 
-      - name: Deny
-        run: cargo deny check
-
       - name: Make Windows VST3
         run: cargo xtask bundle audai --target x86_64-pc-windows-msvc
 

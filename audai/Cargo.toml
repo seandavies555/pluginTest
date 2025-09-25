@@ -11,13 +11,16 @@ crate-type = ["cdylib"]
 workspace = true
 
 [dependencies]
-nih_plug.workspace = true
-
-parking_lot.workspace = true
-uuid.workspace = true
-rand.workspace = true
+atomic_float.workspace = true
 circular-buffer.workspace = true
+crossbeam.workspace = true
+nih_plug_webview = { path = "../nih_plug_webview" }
+nih_plug.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
 realfft.workspace = true
 rust_dsp = { path = "../rust_dsp" }
-
-crossbeam.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+triple_buffer.workspace = true
+uuid.workspace = true

@@ -58,7 +58,7 @@ pub enum Architecture {
     AArch64,
 }
 
-/// The type of a MacOS bundle.
+/// The type of a `MacOS` bundle.
 #[derive(Debug, Clone, Copy)]
 pub enum BundleType {
     Plugin,
@@ -200,10 +200,10 @@ pub fn build(packages: &[String], args: &[String]) -> Result<()> {
         .args(args)
         .status()
         .with_context(|| format!("Could not call cargo to build {}", packages.join(", ")))?;
-    if !status.success() {
-        anyhow::bail!("Could not build {}", packages.join(", "));
-    } else {
+    if status.success() {
         Ok(())
+    } else {
+        anyhow::bail!("Could not build {}", packages.join(", "));
     }
 }
 
@@ -255,14 +255,14 @@ pub fn bundle(target_dir: &Path, package: &str, args: &[String], universal: bool
     // applications)
     if universal {
         let x86_64_target_base =
-            target_base(target_dir, Some("x86_64-apple-darwin"))?.join(build_type_dir);
+            target_base(target_dir, Some("x86_64-apple-darwin")).join(build_type_dir);
         let x86_64_bin_path = x86_64_target_base
             .join(binary_basename(package, CompilationTarget::MacOS(Architecture::X86_64)));
         let x86_64_lib_path = x86_64_target_base
             .join(library_basename(package, CompilationTarget::MacOS(Architecture::X86_64)));
 
         let aarch64_target_base =
-            target_base(target_dir, Some("aarch64-apple-darwin"))?.join(build_type_dir);
+            target_base(target_dir, Some("aarch64-apple-darwin")).join(build_type_dir);
         let aarch64_bin_path = aarch64_target_base
             .join(binary_basename(package, CompilationTarget::MacOS(Architecture::AArch64)));
         let aarch64_lib_path = aarch64_target_base
@@ -294,7 +294,7 @@ pub fn bundle(target_dir: &Path, package: &str, args: &[String], universal: bool
     } else {
         let compilation_target = compilation_target(cross_compile_target.as_deref())?;
         let target_base =
-            target_base(target_dir, cross_compile_target.as_deref())?.join(build_type_dir);
+            target_base(target_dir, cross_compile_target.as_deref()).join(build_type_dir);
         let bin_path = target_base.join(binary_basename(package, compilation_target));
         let lib_path = target_base.join(library_basename(package, compilation_target));
         if !bin_path.exists() && !lib_path.exists() {
@@ -492,7 +492,9 @@ fn bundle_plugin(
         eprintln!("Created a VST3 bundle at '{}'", vst3_bundle_home.display());
     }
     if !bundled_plugin {
-        eprintln!("Not creating any plugin bundles because the package does not export any plugins")
+        eprintln!(
+            "Not creating any plugin bundles because the package does not export any plugins"
+        );
     }
 
     Ok(())
@@ -537,8 +539,8 @@ fn split_bundle_args(
 ) -> Result<(Vec<String>, Vec<String>)> {
     let mut args = args.peekable();
     let mut packages = Vec::new();
-    if args.peek().map(|s| s.as_str()) == Some("-p") {
-        while args.peek().map(|s| s.as_str()) == Some("-p") {
+    if args.peek().map(std::string::String::as_str) == Some("-p") {
+        while args.peek().map(std::string::String::as_str) == Some("-p") {
             packages.push(
                 args.nth(1)
                     .with_context(|| format!("Missing package name after -p\n\n{usage_string}"))?,
@@ -547,7 +549,7 @@ fn split_bundle_args(
     } else {
         packages
             .push(args.next().with_context(|| format!("Missing package name\n\n{usage_string}"))?);
-    };
+    }
     let other_args: Vec<_> = args.collect();
 
     Ok((packages, other_args))
@@ -559,20 +561,20 @@ fn compilation_target(cross_compile_target: Option<&str>) -> Result<CompilationT
     match cross_compile_target {
         Some("i686-unknown-linux-gnu") => Ok(CompilationTarget::Linux(Architecture::X86)),
         Some("i686-apple-darwin") => Ok(CompilationTarget::MacOS(Architecture::X86)),
-        Some("i686-pc-windows-gnu") | Some("i686-pc-windows-msvc") => {
+        Some("i686-pc-windows-gnu" | "i686-pc-windows-msvc") => {
             Ok(CompilationTarget::Windows(Architecture::X86))
         }
         Some("x86_64-unknown-linux-gnu") => Ok(CompilationTarget::Linux(Architecture::X86_64)),
         Some("x86_64-apple-darwin") => Ok(CompilationTarget::MacOS(Architecture::X86_64)),
-        Some("x86_64-pc-windows-gnu") | Some("x86_64-pc-windows-msvc") => {
+        Some("x86_64-pc-windows-gnu" | "x86_64-pc-windows-msvc") => {
             Ok(CompilationTarget::Windows(Architecture::X86_64))
         }
         Some("aarch64-unknown-linux-gnu") => Ok(CompilationTarget::Linux(Architecture::AArch64)),
         Some("aarch64-apple-darwin") => Ok(CompilationTarget::MacOS(Architecture::AArch64)),
-        Some("aarch64-pc-windows-gnu") | Some("aarch64-pc-windows-msvc") => {
+        Some("aarch64-pc-windows-gnu" | "aarch64-pc-windows-msvc") => {
             Ok(CompilationTarget::Windows(Architecture::AArch64))
         }
-        Some(target) => anyhow::bail!("Unhandled cross-compilation target: {}", target),
+        Some(target) => anyhow::bail!("Unhandled cross-compilation target: {target}"),
         None => {
             #[cfg(target_arch = "x86")]
             let architecture = Architecture::X86;
@@ -600,11 +602,11 @@ fn bundle_home(target_directory: &Path) -> PathBuf {
 
 /// The base directory for the compiled binaries. This does not use [`CompilationTarget`] as we need
 /// to be able to differentiate between native and cross-compilation.
-fn target_base(target_directory: &Path, cross_compile_target: Option<&str>) -> Result<PathBuf> {
+fn target_base(target_directory: &Path, cross_compile_target: Option<&str>) -> PathBuf {
     match cross_compile_target {
         // Unhandled targets will already be handled in `compilation_target`
-        Some(target) => Ok(target_directory.join(target)),
-        None => Ok(target_directory.to_owned()),
+        Some(target) => target_directory.join(target),
+        None => target_directory.to_owned(),
     }
 }
 
@@ -768,8 +770,8 @@ pub fn maybe_create_macos_bundle_metadata(
 }
 
 /// If compiling for macOS, try to self-sign the bundle at the given path. This shouldn't be
-/// necessary, but AArch64 macOS is stricter about these things and sometimes self built plugins may
-/// not load otherwise. Presumably in combination with hardened runtimes.
+/// necessary, but `AArch64` macOS is stricter about these things and sometimes self built plugins
+/// may not load otherwise. Presumably in combination with hardened runtimes.
 ///
 /// If the codesigning command could not be run then this merely prints a warning.
 pub fn maybe_codesign(bundle_home: &Path, target: CompilationTarget) {
@@ -783,6 +785,6 @@ pub fn maybe_codesign(bundle_home: &Path, target: CompilationTarget) {
         eprintln!(
             "WARNING: Could not self-sign '{}', it may fail to run depending on the environment",
             bundle_home.display()
-        )
+        );
     }
 }

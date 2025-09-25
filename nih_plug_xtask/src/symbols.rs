@@ -39,6 +39,6 @@ pub fn exported<P: AsRef<Path>>(binary: P, symbol: &str) -> Result<bool> {
             Ok(obj.exports()?.into_iter().any(|sym| sym.name == symbol))
         }
         goblin::Object::PE(obj) => Ok(obj.exports.iter().any(|sym| sym.name == Some(symbol))),
-        obj => bail!("Unsupported object type: {:?}", obj),
+        obj => bail!("Unsupported object type: {obj:?}"),
     }
 }

@@ -78,12 +78,6 @@ impl FilterZone {
         }
     }
 
-    pub(crate) fn regen_filters(&mut self, channels: u32, fs: f64) {
-        let chain = FilterChain::new_random_filters(FILTERS_PER_CHAIN, fs, channels as usize);
-
-        self.current_chain = Some(chain);
-    }
-
     pub(crate) fn supply_filter_score(&mut self, score: f32) -> Option<Vec<FreqValue>> {
         if let Some(current_chain_scores) =
             self.current_population_scores.get_mut(self.current_chain_index)

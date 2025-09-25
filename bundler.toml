@@ -3,6 +3,9 @@
 [audai]
 name = "Audai"
 
+[audai2]
+name = "Audai2"
+
 [hot_and_humid]
 name = "Hot & Humid"
 

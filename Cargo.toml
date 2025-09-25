@@ -1,5 +1,6 @@
 [workspace]
-members = ["audai", "rust_dsp", "xtask", "nih_plug_xtask", "hot_and_humid"]
+members = ["audai", "rust_dsp", "xtask", "nih_plug_xtask", "hot_and_humid", "nih_plug_webview"]
+exclude = ["nih-plug"]
 resolver = "3"
 
 [workspace.lints.rust]
@@ -50,25 +51,36 @@ unused_self = "allow"
 used_underscore_binding = "allow"
 wildcard_imports = "allow"
 
-[workspace.dependencies]
-atomic_float = "1.1.0"
-circular-buffer = { version = "1.1.0" }
-nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "28b149ec4d62757d0b448809148a0c3ca6e09a95" }
+return_self_not_must_use = "allow"
 
+[workspace.dependencies]
+anyhow = "1.0"
+atomic_float = "1.1.0"
+baseview = { git = "https://github.com/RustAudio/baseview" }
+cargo_metadata = "0.18.1"
+circular-buffer = { version = "1.1.0" }
+clack-extensions = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0", features = ["clack-plugin", "audio-ports", "gui", "note-ports", "params", "raw-window-handle_06", "state"] }
+clack-plugin = { git = "https://github.com/prokopyl/clack.git" }
+clap-wrapper = { git = "https://github.com/blepfx/clap-wrapper-rs" }
+crossbeam = "0.8.4"
+goblin = "0.6.1"
+keyboard-types = "0.6.2"
+log = "0.4"
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "28b149ec4d62757d0b448809148a0c3ca6e09a95" }
+nih_plug_vizia = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "28b149ec4d62757d0b448809148a0c3ca6e09a95" }
 num = { version = "0.4.3" }
+open = "5.3.2"
 parking_lot = "0.12.3"
 rand = { version =  "0.9.1" }
-realfft = { version = "3.4.0" }
-uuid = { version = "1.16.0", features = ["v4"] }
-
 rand_distr = "0.5.1"
-crossbeam = "0.8.4"
-
-anyhow = "1.0"
-cargo_metadata = "0.18.1"
-goblin = "0.6.1"
-# Version 0.1.3 from crates.io assumes a 64-bit toolchain
+raw-window-handle = "0.5"
+realfft = { version = "3.4.0" }
 reflink = { git = "https://github.com/nicokoch/reflink.git", rev = "e8d93b465f5d9ad340cd052b64bbc77b8ee107e2" }
+semver = "1.0.14"
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+simplelog = "0.12"
 toml = "0.7.2"
-
+triple_buffer = "6.0"
+uuid = { version = "1.16.0", features = ["v4"] }
+wry = "0.35.1"

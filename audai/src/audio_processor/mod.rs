@@ -14,12 +14,6 @@ pub mod filter_zone;
 const TWO_PI: f32 = f32::consts::PI * 2.0;
 
 pub struct AudioProcessor {
-    /// Current audio io layout.
-    audio_io_layout: AudioIOLayout,
-
-    /// Current buffer config.
-    buffer_config: BufferConfig,
-
     buffer_zone_tx: mpsc::Sender<BufferZoneCmd>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
@@ -54,8 +48,6 @@ impl AudioProcessor {
         let handle = std::thread::spawn(move || buffer_zone.main());
 
         Self {
-            audio_io_layout,
-            buffer_config,
             buffer_zone_tx,
             rx: audio_processor_rx,
             _handle: handle,
@@ -110,13 +102,5 @@ impl AudioProcessor {
 
         let _ =
             self.buffer_zone_tx.send(BufferZoneCmd::Audio { mono_audio, aux_inputs: aux_things });
-    }
-
-    pub fn regen_filters(&mut self) {
-        let channels = unsafe {
-            self.audio_io_layout.main_input_channels.unwrap_or(NonZeroU32::new_unchecked(2))
-        };
-
-        self.filter_zone.regen_filters(channels.get(), self.buffer_config.sample_rate as f64);
     }
 }

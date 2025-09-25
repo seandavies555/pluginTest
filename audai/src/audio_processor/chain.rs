@@ -1,6 +1,5 @@
 use rust_dsp::FreqValue;
 use rust_dsp::filter::Filter;
-use rust_dsp::filter::filter_design::FilterDesign;
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone)]
@@ -13,18 +12,6 @@ pub struct FilterChain {
 
 impl FilterChain {
     pub fn new_from_filters(filters: Vec<Filter>) -> Self {
-        Self { id: Uuid::new_v4(), filters }
-    }
-
-    pub fn new_random_filters(no_filters: usize, sample_rate: f64, channels: usize) -> Self {
-        let mut filters: Vec<Filter> = Default::default();
-        for _ in 0..no_filters {
-            let filter_design = FilterDesign::new_random(sample_rate);
-
-            let filter = Filter::new_from_existing_design(filter_design, channels as u32);
-            filters.push(filter);
-        }
-
         Self { id: Uuid::new_v4(), filters }
     }
 

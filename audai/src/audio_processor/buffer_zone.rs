@@ -41,7 +41,7 @@ pub(crate) enum BufferZoneCmd {
 }
 
 impl BufferZone {
-    pub fn new(
+    pub(crate) fn new(
         no_aux_buffers: usize,
         fs: f32,
         rx: mpsc::Receiver<BufferZoneCmd>,

@@ -10,7 +10,9 @@ license = "ISC"
 anyhow.workspace = true 
 cargo_metadata.workspace = true 
 goblin.workspace = true 
-
 reflink.workspace = true 
 serde.workspace = true 
 toml.workspace = true 
+
+[lints]
+workspace = true

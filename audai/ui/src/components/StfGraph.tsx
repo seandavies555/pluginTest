@@ -28,11 +28,12 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
     const maxDb = 10;
     const normalizedDb = Math.max(minDb, Math.min(maxDb, db));
 
-    const padding = 30;
+    const topPadding = 30;
+    const bottomPadding = 50;
     return (
       canvasHeight -
-      padding -
-      ((normalizedDb - minDb) / (maxDb - minDb)) * (canvasHeight - padding * 2)
+      bottomPadding -
+      ((normalizedDb - minDb) / (maxDb - minDb)) * (canvasHeight - topPadding - bottomPadding)
     );
   }, []);
 
@@ -46,12 +47,12 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
       ctx.lineWidth = 1;
 
       // Frequency grid lines (logarithmic)
-      const freqs = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+      const freqs = [32, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
       freqs.forEach((freq) => {
         const x = freqToX(freq, canvasWidth);
         ctx.beginPath();
         ctx.moveTo(x, 30);
-        ctx.lineTo(x, canvasHeight - 30);
+        ctx.lineTo(x, canvasHeight - 50);
         ctx.stroke();
 
         // Frequency labels
@@ -59,7 +60,7 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
         ctx.font = '10px sans-serif';
         ctx.textAlign = 'center';
         const label = freq >= 1000 ? freq / 1000 + 'k' : freq.toString();
-        ctx.fillText(label, x, canvasHeight - 10);
+        ctx.fillText(label, x, canvasHeight - 30);
       });
 
       // dB grid lines
@@ -82,7 +83,7 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
       ctx.fillStyle = '#ccc';
       ctx.font = '12px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Frequency (Hz)', canvasWidth / 2, canvasHeight - 5);
+      ctx.fillText('Frequency (Hz)', canvasWidth / 2, canvasHeight - 15);
 
       ctx.save();
       ctx.translate(15, canvasHeight / 2);

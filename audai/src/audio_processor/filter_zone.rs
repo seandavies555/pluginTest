@@ -10,7 +10,7 @@ use super::chain::FilterChain;
 
 pub const CHAINS_PER_GENERATION: usize = 10;
 
-pub const FILTERS_PER_CHAIN: usize = 10;
+pub const FILTERS_PER_CHAIN: usize = 5;
 
 pub const SCORES_NEEDED: usize = 10;
 
@@ -100,7 +100,7 @@ impl FilterZone {
             && let Some(chain) = self.chain_pool.get(id)
         {
             self.current_chain = Some(chain.clone());
-            return Some(chain.get_transfer_function(FC_MIN, FC_MAX, 4));
+            return Some(chain.get_transfer_function(FC_MIN, FC_MAX, 20));
         }
 
         None

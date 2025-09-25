@@ -70,7 +70,7 @@ pub struct Audai {
 impl Default for Audai {
     fn default() -> Self {
         let (triple_buffer_input, triple_buffer_output) =
-            TripleBuffer::new(&Vec::with_capacity(40)).split();
+            TripleBuffer::new(&Vec::with_capacity(4000)).split();
 
         Self {
             params: Arc::new(AudaiParams::default()),

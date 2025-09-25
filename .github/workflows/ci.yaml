@@ -25,7 +25,7 @@ jobs:
         run: ./scripts/install-cargo-deps.sh
 
       - name: Make Windows VST3 (has to go first to build the UI)
-        run: ./scripts/vst3-windows-make
+        run: ./scripts/vst3-windows-make.sh
 
       - name: Check Formatting
         run: cargo fmt --all -- --check

@@ -14,7 +14,7 @@ use crate::AudaiParams;
 enum Action {
     Init,
     SetSize { width: u32, height: u32 },
-    SetGain { value: f32 },
+    SetBypass { bypassed: bool },
 }
 
 #[derive(Clone)]
@@ -55,11 +55,6 @@ pub(crate) fn editor2(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Ed
             while let Ok(value) = ctx.next_event() {
                 if let Ok(action) = serde_json::from_value(value) {
                     match action {
-                        Action::SetGain { value } => {
-                            setter.begin_set_parameter(&params.gain);
-                            setter.set_parameter_normalized(&params.gain, value);
-                            setter.end_set_parameter(&params.gain);
-                        }
                         Action::SetSize { width, height } => {
                             ctx.resize(window, width, height);
                         }
@@ -69,20 +64,22 @@ pub(crate) fn editor2(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Ed
                                 "width": ctx.width.load(Ordering::Relaxed),
                                 "height": ctx.height.load(Ordering::Relaxed)
                             }));
+                            ctx.send_json(&json!({
+                                "type": "bypass_state",
+                                "bypassed": params.bypass.value()
+                            }));
+                        }
+                        Action::SetBypass { bypassed } => {
+                            setter.set_parameter(&params.bypass, bypassed);
+                            ctx.send_json(&json!({
+                                "type": "bypass_state",
+                                "bypassed": bypassed
+                            }));
                         }
                     }
                 } else {
                     panic!("Invalid action received from web UI.")
                 }
-            }
-
-            if params.gain_value_changed.swap(false, Ordering::Relaxed) {
-                ctx.send_json(&json!({
-                    "type": "param_change",
-                    "param": "gain",
-                    "value": params.gain.unmodulated_normalized_value(),
-                    "text": params.gain.to_string()
-                }));
             }
 
             // Send STF data to the web view

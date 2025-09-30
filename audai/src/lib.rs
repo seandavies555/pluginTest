@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use atomic_float::AtomicF32;
@@ -20,37 +20,11 @@ pub struct AudaiParams {
     /// host supports it.
     #[id = "bypass"]
     pub bypass: BoolParam,
-
-    #[id = "gain"]
-    pub gain: FloatParam,
-    gain_value_changed: Arc<AtomicBool>,
 }
 
 impl Default for AudaiParams {
     fn default() -> Self {
-        let gain_value_changed = Arc::new(AtomicBool::new(false));
-        let v = gain_value_changed.clone();
-        let param_callback = Arc::new(move |_: f32| {
-            v.store(true, Ordering::Relaxed);
-        });
-        Self {
-            bypass: BoolParam::new("Bypass", false),
-            gain: FloatParam::new(
-                "Gain",
-                util::db_to_gain(0.0),
-                FloatRange::Skewed {
-                    min: util::db_to_gain(-30.0),
-                    max: util::db_to_gain(30.0),
-                    factor: FloatRange::gain_skew_factor(-30.0, 30.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(50.0))
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
-            .with_string_to_value(formatters::s2v_f32_gain_to_db())
-            .with_callback(param_callback.clone()),
-            gain_value_changed,
-        }
+        Self { bypass: BoolParam::new("Bypass", false) }
     }
 }
 
@@ -134,7 +108,9 @@ impl Plugin for Audai {
         aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        if let Some(ref mut processor) = self.audio_processor {
+        if !self.params.bypass.value()
+            && let Some(ref mut processor) = self.audio_processor
+        {
             let (diff, stf) = processor.supply_audio(buffer, aux);
 
             if let Some(diff) = diff {

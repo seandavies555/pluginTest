@@ -33,7 +33,8 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
     return (
       canvasHeight -
       bottomPadding -
-      ((normalizedDb - minDb) / (maxDb - minDb)) * (canvasHeight - topPadding - bottomPadding)
+      ((normalizedDb - minDb) / (maxDb - minDb)) *
+        (canvasHeight - topPadding - bottomPadding)
     );
   }, []);
 

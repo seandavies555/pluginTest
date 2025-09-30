@@ -92,6 +92,7 @@ name = "audai"
 version = "0.1.0"
 dependencies = [
  "atomic_float 1.1.0",
+ "baseview",
  "circular-buffer",
  "crossbeam",
  "nih_plug",

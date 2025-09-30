@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 atomic_float.workspace = true
+baseview.workspace = true
 circular-buffer.workspace = true
 crossbeam.workspace = true
 nih_plug_webview = { path = "../nih_plug_webview" }

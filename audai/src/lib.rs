@@ -35,9 +35,8 @@ pub struct Audai {
 
     diff: Arc<AtomicF32>,
 
-    /// When the GUI is open we compute the spectrum on the audio thread and send it to the GUI.
     triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
-    /// This can be cloned and moved into the editor.
+
     triple_buffer_output: Arc<Mutex<triple_buffer::Output<Vec<FreqValue>>>>,
 }
 
@@ -128,7 +127,7 @@ impl Plugin for Audai {
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         let data = Data { spectrum: self.triple_buffer_output.clone() };
         // crate::editor::create(data, self.params.editor_state.clone())
-        Some(editor::editor2(data, self.params.clone()))
+        Some(editor::create_editor(data, self.params.clone()))
     }
 }
 

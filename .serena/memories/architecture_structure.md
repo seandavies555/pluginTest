@@ -3,66 +3,109 @@
 ## Workspace Layout
 ```
 pluginTest/
-├── audai/                  # Audio analysis plugin
+├── audai/                  # Audio analysis plugin with web UI
 │   ├── src/
-│   │   ├── lib.rs         # Main plugin implementation  
-│   │   └── audio_processor.rs # DSP processing logic
+│   │   ├── lib.rs         # Main plugin (Audai struct, AudaiParams)
+│   │   ├── rt_thread/     # Real-time audio processing
+│   │   ├── ui_thread/     # Web view UI and rendering
+│   │   ├── bg_thread/     # Background processing (genetic algorithms)
+│   │   │   ├── chain.rs   # Filter chain management
+│   │   │   └── filter_zone.rs # Genetic algorithm
+│   │   └── gui.html       # Web view HTML template
 │   └── Cargo.toml
 ├── hot_and_humid/          # Reverb plugin
 │   ├── src/
-│   │   ├── lib.rs         # Main plugin implementation
-│   │   └── audio_processor.rs # DSP processing logic
+│   │   ├── lib.rs         # Main plugin (HotAndHumid struct)
+│   │   └── audio_processor/ # Reverb DSP implementation
 │   └── Cargo.toml
 ├── rust_dsp/               # Shared DSP library
 │   ├── src/
-│   │   ├── lib.rs         # Audio utilities (FFT, sine gen, windowing)
-│   │   └── filter.rs      # Digital filter implementations
+│   │   ├── lib.rs         # FFT, sine generation, windowing
+│   │   ├── main.rs        # Examples/testing
+│   │   └── filter/        # Digital filter implementations
+│   │       ├── mod.rs     # Filter, FilterTaps structs
+│   │       ├── filter_design.rs # Coefficient calculation
+│   │       └── tests.rs   # Filter validation
 │   └── Cargo.toml
-├── nih_plug_xtask/         # Build tools (local copy)
-├── xtask/                  # Build automation binary
-├── scripts/                # Shell scripts for setup
-└── target/bundled/         # Output directory for VST3 plugins
+├── xtask/                  # Build automation
+│   ├── src/
+│   │   ├── lib.rs         # VST3 bundler implementation
+│   │   └── main.rs        # CLI entry point
+│   └── Cargo.toml
+├── scripts/                # Setup and build scripts
+└── target/bundled/         # VST3 plugin output
 ```
 
-## Plugin Architecture Pattern
+## Audai Plugin Architecture
 
-### NIH-plug Structure (both plugins follow this):
-1. **Plugin Struct** (`Audai`, `HotAndHumid`)
-   - Contains parameters and audio processor
-   - Implements `Plugin`, `ClapPlugin`, `Vst3Plugin` traits
+### Multi-threaded Design
+1. **RT Thread** (`rt_thread/`)
+   - Lock-free audio processing
+   - FFT analysis using realfft
+   - Sends data to UI via async channels
+   - Never blocks or allocates (when possible)
 
-2. **Parameters Struct** (`AudaiParams`, `HotAndHumidParams`) 
-   - Uses `#[derive(Params)]` macro
-   - Stores UI state and plugin parameters
+2. **UI Thread** (`ui_thread/`)
+   - Web view rendering using nih_plug_webview
+   - React-based visualization interface
+   - Runs at ~60Hz
+   - Receives FFT data via `try_recv()` polling
 
-3. **Audio Processor Module**
-   - Separate module for DSP logic
-   - Handles real-time audio processing
-   - Initialized in plugin's `initialize()` method
+3. **Background Thread** (`bg_thread/`)
+   - Genetic algorithm for filter optimization
+   - FilterZone: manages filter populations
+   - Chain: filter combination evaluation
+   - Heavy computation without affecting audio
 
-### Key Plugin Differences:
-- **Audai**: Has UI with frequency visualization, uses egui_plot
-- **HotAndHumid**: Simpler reverb plugin, minimal UI
+### Threading Communication
+- RT → UI: Tokio unbounded channels for FFT data
+- UI → RT: Parameter setters (lock-free)
+- BG ↔ RT: Filter chain updates
+- Uses parking_lot mutexes sparingly
 
-## Shared DSP Library (`rust_dsp`)
-- **Core Functions**: FFT analysis, sine generation, windowing
-- **Filter Module**: Digital filter implementations  
-- **FreqValue Struct**: Frequency domain representation
-- **Used by both plugins** for common DSP operations
+### Plugin Structure
+- **Audai** struct: params, audio_processor, diff, ui_rx
+- **AudaiParams**: bypass parameter (linked to host)
+- **RTProcessor**: real-time audio processing state
 
-## Build System Architecture
-- **NIH-plug xtask**: Custom bundling system that creates VST3 files
-- **Bundler Config**: `bundler.toml` defines plugin display names
-- **Cross-compilation**: Support via cargo-xwin for Windows targets
-- **Output**: VST3 plugins suitable for DAW loading
+## Hot and Humid Plugin Architecture
 
-## Dependency Architecture
-- **NIH-plug**: Core framework (pinned to specific git revision)
-- **egui**: GUI framework for plugin interfaces
-- **realfft**: Efficient FFT operations
-- **Shared workspace deps**: All plugins use same versions for consistency
+### Simple Single-threaded Design
+- **HotAndHumid** struct: params, audio_processor
+- **HotAndHumidParams**: minimal parameters (_editor_state placeholder)
+- **AudioProcessor** module: reverb DSP implementation
+- No complex threading or UI framework
 
-## Threading and Synchronization  
-- **parking_lot**: Used for high-performance locks in audio context
-- **mpsc channels**: For UI-to-audio thread communication (Audai)
-- **Arc<AtomicF32>**: For lock-free data sharing between threads
+## Shared DSP Library (rust_dsp)
+
+### Core Components
+- **FFT Operations**: `fft_audio()` for frequency analysis
+- **Sine Generation**: `generate_sine_wave()`, `generate_sine_wave_samples()`
+- **Windowing**: `apply_window()` for spectral analysis
+- **FreqValue** struct: frequency domain representation
+- **Filter Module**: Filter, FilterTaps for IIR/FIR processing
+
+### Used by Plugins
+- audai: FFT analysis, windowing, filters
+- hot_and_humid: potentially filters (minimal deps in Cargo.toml)
+
+## Build System (xtask)
+
+Custom bundler that:
+- Reads `bundler.toml` for plugin metadata
+- Compiles plugins to cdylib format
+- Creates VST3 bundle structure
+- Handles macOS code signing
+- Uses reflink for efficient copying
+- Supports cross-platform builds
+
+## NIH-plug Framework Patterns
+
+All plugins implement:
+- `Plugin` trait: core functionality
+- `ClapPlugin` trait: CLAP format support
+- `Vst3Plugin` trait: VST3 format support
+- `#[derive(Params)]` for parameter structs
+- `Arc<Params>` for thread-safe parameter access
+- `Default` trait for initialization
+- cdylib crate type for dynamic library output

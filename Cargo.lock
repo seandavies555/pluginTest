@@ -1077,13 +1077,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hot_and_humid"
-version = "0.1.0"
-dependencies = [
- "nih_plug",
-]
-
-[[package]]
 name = "html5ever"
 version = "0.26.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

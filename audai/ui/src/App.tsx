@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { StfGraph } from './components/StfGraph';
-import { FilterInfo } from './components/FilterInfo';
+import { StfGraph } from './components/StfGraph/StfGraph';
+import { FilterInfo } from './components/FilterInfo/FilterInfo';
+import styles from './App.module.css';
 
 import {
   PluginMessage,
@@ -126,38 +127,13 @@ const App: React.FC = () => {
   }, [bypassed]);
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100vh',
-        padding: '10px',
-        position: 'relative',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-start',
-          alignItems: 'center',
-          padding: '10px',
-          gap: '10px',
-        }}
-      >
+    <div className={styles.container}>
+      <div className={styles.controlsBar}>
         <button
           onClick={toggleBypass}
-          style={{
-            padding: '8px 16px',
-            fontSize: '14px',
-            fontWeight: 'bold',
-            borderRadius: '4px',
-            border: 'none',
-            cursor: 'pointer',
-            backgroundColor: bypassed ? '#ff4444' : '#44ff44',
-            color: '#000',
-            transition: 'background-color 0.2s',
-            flexShrink: 0,
-          }}
+          className={`${styles.bypassButton} ${
+            bypassed ? styles.bypassButtonBypassed : styles.bypassButtonActive
+          }`}
         >
           {bypassed ? 'BYPASSED' : 'ACTIVE'}
         </button>
@@ -165,16 +141,7 @@ const App: React.FC = () => {
         <FilterInfo filters={filters} />
       </div>
 
-      <div
-        style={{
-          flex: 1,
-          position: 'relative',
-          background: '#1a1a1a',
-          borderRadius: '5px',
-          border: '1px solid #444',
-          overflow: 'hidden',
-        }}
-      >
+      <div className={styles.graphContainer}>
         <StfGraph
           data={stfData}
           chainData={chainData}
@@ -182,18 +149,7 @@ const App: React.FC = () => {
           height={size.height - 100} // Account for controls height
         />
 
-        <div
-          style={{
-            position: 'absolute',
-            top: '10px',
-            right: '10px',
-            background: 'rgba(0, 0, 0, 0.7)',
-            color: '#fff',
-            padding: '5px 10px',
-            borderRadius: '3px',
-            fontSize: '12px',
-          }}
-        >
+        <div className={styles.stfInfo}>
           {stfData.length > 0
             ? `STF Data: ${stfData.length} points`
             : 'Waiting for STF data...'}
@@ -201,18 +157,7 @@ const App: React.FC = () => {
       </div>
 
       {/* Corner resize handle */}
-      <div
-        onMouseDown={handleCornerResize}
-        style={{
-          position: 'absolute',
-          zIndex: 2,
-          bottom: 0,
-          right: 0,
-          width: '2rem',
-          height: '2rem',
-          cursor: 'nwse-resize',
-        }}
-      >
+      <div onMouseDown={handleCornerResize} className={styles.resizeHandle}>
         <svg viewBox="0 0 10 10" width="10" height="10">
           <path d="M 10 0 L 10 10 L 0 10 Z" fill="#ccc" />
         </svg>

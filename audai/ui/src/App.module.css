@@ -1,0 +1,66 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 10px;
+  position: relative;
+}
+
+.controlsBar {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  padding: 10px;
+  gap: 10px;
+}
+
+.bypassButton {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: bold;
+  border-radius: 4px;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  flex-shrink: 0;
+}
+
+.bypassButtonActive {
+  background-color: #4f4;
+  color: #000;
+}
+
+.bypassButtonBypassed {
+  background-color: #f44;
+  color: #000;
+}
+
+.graphContainer {
+  flex: 1;
+  position: relative;
+  background: #1a1a1a;
+  border-radius: 5px;
+  border: 1px solid #444;
+  overflow: hidden;
+}
+
+.stfInfo {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  padding: 5px 10px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.resizeHandle {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  right: 0;
+  width: 2rem;
+  height: 2rem;
+  cursor: nwse-resize;
+}

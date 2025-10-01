@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useCallback } from 'react';
+import styles from './StfGraph.module.css';
 
 interface StfGraphProps {
   data: [number, number][];
@@ -190,14 +191,5 @@ export const StfGraph: React.FC<StfGraphProps> = ({
     }
   }, [width, height, drawGraph]);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{
-        width: '100%',
-        height: '100%',
-        display: 'block',
-      }}
-    />
-  );
+  return <canvas ref={canvasRef} className={styles.canvas} />;
 };

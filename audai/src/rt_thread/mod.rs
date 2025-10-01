@@ -1,11 +1,11 @@
 use std::f32;
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use nih_plug::prelude::*;
-use tokio::sync;
 
 use crate::bg_thread::chain::FilterChain;
-use crate::bg_thread::{BGCmd, start_bg};
+use crate::bg_thread::{BGCmd, BGProcessor};
 use crate::ui_thread::UiCmd;
 
 pub(crate) const TWO_PI: f32 = f32::consts::PI * 2.0;
@@ -15,11 +15,11 @@ pub(crate) enum AudioProcessorCmd {
 }
 
 pub struct RTProcessor {
-    buffer_zone_tx: tokio::sync::mpsc::Sender<BGCmd>,
+    buffer_zone_tx: mpsc::Sender<BGCmd>,
 
     _handle: JoinHandle<()>,
 
-    rx: sync::mpsc::UnboundedReceiver<AudioProcessorCmd>,
+    rx: mpsc::Receiver<AudioProcessorCmd>,
 
     current_chain: Option<FilterChain>,
 }
@@ -30,7 +30,7 @@ impl RTProcessor {
         audio_io_layout: AudioIOLayout,
         buffer_config: BufferConfig,
 
-        ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+        ui_tx: mpsc::Sender<UiCmd>,
     ) -> Self {
         nih_log!("new audio processor created");
         let no_of_aux = match audio_io_layout.aux_input_ports.first() {
@@ -38,17 +38,18 @@ impl RTProcessor {
             None => 2,
         };
 
-        let (buffer_zone_tx, buffer_zone_rx) = tokio::sync::mpsc::channel(128);
-        let (audio_processor_tx, audio_processor_rx) = sync::mpsc::unbounded_channel();
+        let (buffer_zone_tx, buffer_zone_rx) = mpsc::channel();
+        let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
 
         let handle = std::thread::spawn(move || {
-            start_bg(
+            let mut buffer_zone = BGProcessor::new(
                 no_of_aux,
                 buffer_config.sample_rate,
                 buffer_zone_rx,
                 audio_processor_tx,
                 ui_tx,
             );
+            buffer_zone.main();
         });
 
         Self { buffer_zone_tx, _handle: handle, rx: audio_processor_rx, current_chain: None }
@@ -97,7 +98,7 @@ impl RTProcessor {
         }
 
         if let Some(chain) = &self.current_chain {
-            if let Err(e) = self.buffer_zone_tx.try_send(BGCmd::Audio {
+            if let Err(e) = self.buffer_zone_tx.send(BGCmd::Audio {
                 audio: channels,
                 aux_inputs: auxs,
                 chain_id: chain.id,

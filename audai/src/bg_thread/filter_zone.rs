@@ -1,11 +1,11 @@
 use std::collections::HashMap;
+use std::sync::mpsc;
 
 use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
 use rust_dsp::filter::Filter;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
-use tokio::sync;
 use uuid::Uuid;
 
 use super::chain::FilterChain;
@@ -33,16 +33,16 @@ pub struct FilterZone {
     fs: f32,
     current_chain: Option<FilterChain>,
     channels: u32,
-    audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
-    ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+    audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+    ui_tx: mpsc::Sender<UiCmd>,
 }
 
 impl FilterZone {
     pub fn new(
         fs: f32,
         channels: u32,
-        audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
-        ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+        audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+        ui_tx: mpsc::Sender<UiCmd>,
     ) -> Self {
         Self {
             filter_pool: Default::default(),

@@ -1,12 +1,13 @@
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use nih_plug::prelude::*;
 use nih_plug_webview::*;
+use parking_lot::Mutex;
 use rust_dsp::FreqValue;
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync;
 
 use crate::AudaiParams;
 
@@ -20,7 +21,7 @@ enum Action {
 
 #[derive(Clone)]
 pub(crate) struct Data {
-    pub(crate) ui_receiver: Arc<Mutex<Option<sync::mpsc::UnboundedReceiver<UiCmd>>>>,
+    pub(crate) ui_receiver: Arc<Mutex<Option<mpsc::Receiver<UiCmd>>>>,
     pub(crate) diff: Arc<AtomicF32>,
 }
 
@@ -82,8 +83,8 @@ fn event_loop(
         }
     }
 
-    if let Ok(mut receiver_lock) = editor_data.ui_receiver.try_lock()
-        && let Some(ref mut receiver) = *receiver_lock
+    if let Some(mut lock) = editor_data.ui_receiver.try_lock_for(Duration::from_millis(50))
+        && let Some(ref mut receiver) = *lock
     {
         let mut new_stf = None;
         let mut new_diff = None;

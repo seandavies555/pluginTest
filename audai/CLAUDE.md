@@ -4,7 +4,7 @@ Audio analysis plugin with real-time frequency visualization capabilities.
 
 ## Overview
 
-The Audai plugin provides real-time audio analysis with frequency domain visualization. It uses Short-Time Fourier Transform (STF) analysis to display frequency content and includes both native egui components and web view integration for advanced graphing.
+The Audai plugin provides real-time audio analysis with frequency domain visualization. It uses Short-Time Fourier Transform (STF) analysis to display frequency content with a React-based web view interface for advanced graphing.
 
 ## Architecture
 
@@ -91,13 +91,14 @@ cargo test -p audai
 
 ### Dependencies
 - `nih_plug`: Core plugin framework
-- `nih_plug_egui`: GUI integration
-- `nih_plug_webview`: Web view components
+- `nih_plug_webview`: Web view components for UI
 - `rust_dsp`: Shared DSP utilities
+- `tokio`: Async channels for thread communication
+- `baseview`: Window management
 
 ## Graph Rendering
 
-The plugin includes both egui-based plots and web view graphs for frequency visualization. The web view component handles more complex graphing scenarios and provides better performance for real-time data visualization.
+The plugin uses a React-based web view for frequency visualization. The web view receives STF data via JSON messages and renders interactive graphs with real-time updates at the GUI refresh rate.
 
 ## Configuration
 

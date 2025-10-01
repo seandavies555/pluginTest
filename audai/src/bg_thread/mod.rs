@@ -132,57 +132,73 @@ impl BGProcessor {
 
         let mono_audio = convert_to_mono(audio);
 
-        self.ref_audio_mono_buffer.extend(mono_audio.iter());
+        self.ref_audio_mono_buffer.extend_from_slice(&mono_audio);
 
-        if let Some(current_chain) = &self.filter_zone.current_chain
-            && current_chain.id == chain_id
-        {
+        // If the chain id related to the audio being passed in doesn't match what we expect. don't
+        // use this audio for anything.
+        if self.filter_zone.check_chain_id(chain_id) {
             self.samples_since_calc += mono_audio.len();
             if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
-                self.compare_aux_with_audio();
+                self.compare_aux_with_audio(chain_id);
                 self.samples_since_calc = 0;
             }
-        } else {
-            nih_log!("current chain id does not match audio chain id");
         }
     }
 
-    pub fn compare_aux_with_audio(&mut self) {
+    pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) {
         let mut aux_spectrums: Vec<Vec<FreqValue>> = self
             .aux_circular_buffers
             .iter()
-            .map(|aux_channel| {
-                fft_and_make_readable(
-                    aux_channel.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE),
-                    &self.planned_fft,
-                    self.fs,
-                )
-            })
+            .map(|aux_channel| self.fft(aux_channel.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE)))
             .collect();
 
-        let ref_spectrum = fft_and_make_readable(
-            self.ref_audio_mono_buffer.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE),
-            &self.planned_fft,
-            self.fs,
-        );
+        let ref_spectrum =
+            self.fft(self.ref_audio_mono_buffer.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE));
 
         let ref_avg = get_avg(&ref_spectrum);
 
-        for aux_spectrum in &mut aux_spectrums {
-            level_match(ref_avg, aux_spectrum);
+        level_match(ref_avg, &mut aux_spectrums);
+
+        let average_score = get_avg_score_for_aux_spectrums(&ref_spectrum, &aux_spectrums);
+
+        if let Err(e) = self.filter_zone.supply_filter_score(average_score, chain_id) {
+            nih_log!("failed to supply filter score {:?}", e);
         }
-
-        let mut total_score = 0.0;
-        for aux_spectrum in &aux_spectrums {
-            let score = get_score_for_aux_spectrum(&ref_spectrum, aux_spectrum);
-            total_score += score;
-        }
-
-        let average_score = total_score / aux_spectrums.len() as f32;
-
-        self.filter_zone.supply_filter_score(average_score);
 
         let _ = self.ui_tx.send(UiCmd::NewDiff { data: average_score });
+    }
+
+    fn fft(&self, circ_buffer_iter: Iter<f32>) -> Vec<FreqValue> {
+        let mut windowed_values = apply_window(circ_buffer_iter);
+
+        let mut spectrum = self.planned_fft.make_output_vec();
+        if let Err(e) = self.planned_fft.process(&mut windowed_values, &mut spectrum) {
+            nih_log!("error in fft process {:?}", e);
+        }
+        let freq_increment = (self.fs / 2.0) / (spectrum.len() - 1) as f32;
+        let raw: Vec<FreqValue> = spectrum
+            .iter()
+            .enumerate()
+            .map(|(i, linear_value)| {
+                let abs = linear_value.abs();
+                let spectrum_len = spectrum.len();
+                if spectrum_len == 0 {
+                    nih_error!("spectrum length is zero, {i}, {linear_value}");
+                }
+                let value = linear_to_dbfs(abs / spectrum_len as f32);
+                if !value.is_finite() {
+                    nih_error!("log is not normal {value}, {i}, {linear_value}");
+                }
+
+                FreqValue {
+                    freq: i as f32 * freq_increment,
+                    // divide by spectrum length or audio length?
+                    value,
+                }
+            })
+            .collect();
+
+        smoothen_fft_octaves(&raw)
     }
 }
 
@@ -192,20 +208,30 @@ impl Drop for BGProcessor {
     }
 }
 
-fn get_score_for_aux_spectrum(ref_spectrum: &[FreqValue], aux_spectrum: &[FreqValue]) -> f32 {
-    let mut score = 0.0;
-    for (i, value) in aux_spectrum.iter().enumerate() {
-        score += f32::abs(value.value - ref_spectrum[i].value);
+fn get_avg_score_for_aux_spectrums(
+    ref_spectrum: &[FreqValue],
+    aux_spectrums: &[Vec<FreqValue>],
+) -> f32 {
+    let mut total_score = 0.0;
+    for aux_spectrum in aux_spectrums {
+        let spectrum_score: f32 = aux_spectrum
+            .iter()
+            .enumerate()
+            .map(|(i, aux_value)| f32::abs(aux_value.value - ref_spectrum[i].value))
+            .sum();
+        total_score += spectrum_score / aux_spectrum.len() as f32;
     }
-    score / aux_spectrum.len() as f32
+    total_score / aux_spectrums.len() as f32
 }
 
-fn level_match(reference_avg: f32, aux_spectrum: &mut [FreqValue]) {
-    let aux_average = get_avg(aux_spectrum);
-    let diff = reference_avg - aux_average;
+fn level_match(reference_avg: f32, aux_spectrums: &mut [Vec<FreqValue>]) {
+    for spectrum in aux_spectrums.iter_mut() {
+        let aux_average = get_avg(spectrum);
+        let diff = reference_avg - aux_average;
 
-    for value in aux_spectrum.iter_mut() {
-        value.value += diff;
+        for value in spectrum.iter_mut() {
+            value.value += diff;
+        }
     }
 }
 
@@ -221,43 +247,6 @@ pub fn apply_window(iterator: circular_buffer::Iter<f32>) -> Vec<f32> {
     }
 
     windowed
-}
-
-fn fft_and_make_readable(
-    circ_buffer_iter: Iter<f32>,
-    planned_fft: &Arc<dyn RealToComplex<f32>>,
-    fs: f32,
-) -> Vec<FreqValue> {
-    let mut windowed_values = apply_window(circ_buffer_iter);
-
-    let mut spectrum = planned_fft.make_output_vec();
-    if let Err(e) = planned_fft.process(&mut windowed_values, &mut spectrum) {
-        nih_log!("error in fft process {:?}", e);
-    }
-    let freq_increment = (fs / 2.0) / (spectrum.len() - 1) as f32;
-    let raw: Vec<FreqValue> = spectrum
-        .iter()
-        .enumerate()
-        .map(|(i, linear_value)| {
-            let abs = linear_value.abs();
-            let spectrum_len = spectrum.len();
-            if spectrum_len == 0 {
-                nih_error!("spectrum length is zero, {i}, {linear_value}");
-            }
-            let value = linear_to_dbfs(abs / spectrum_len as f32);
-            if !value.is_finite() {
-                nih_error!("log is not normal {value}, {i}, {linear_value}");
-            }
-
-            FreqValue {
-                freq: i as f32 * freq_increment,
-                // divide by spectrum length or audio length?
-                value,
-            }
-        })
-        .collect();
-
-    smoothen_fft_octaves(&raw)
 }
 
 const OCT_FRAC: f32 = 1.0 / 6.0;

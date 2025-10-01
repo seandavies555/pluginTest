@@ -4,7 +4,6 @@ use uuid::Uuid;
 
 #[derive(Debug, Default, Clone)]
 pub(crate) struct FilterChain {
-    #[allow(dead_code)]
     pub id: Uuid,
 
     pub filters: Vec<Filter>,

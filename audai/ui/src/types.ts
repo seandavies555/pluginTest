@@ -1,5 +1,10 @@
 export interface PluginMessage {
-  type: 'param_change' | 'set_size' | 'stf_data' | 'bypass_state';
+  type:
+    | 'param_change'
+    | 'set_size'
+    | 'stf_data'
+    | 'bypass_state'
+    | 'best_chain';
 }
 
 export interface ParamChangeMessage extends PluginMessage {
@@ -23,6 +28,19 @@ export interface StfDataMessage extends PluginMessage {
 export interface BypassStateMessage extends PluginMessage {
   type: 'bypass_state';
   bypassed: boolean;
+}
+
+export interface FilterInfo {
+  freq: number;
+  gain: number;
+  q: number;
+  type: string;
+}
+
+export interface BestChainMessage extends PluginMessage {
+  type: 'best_chain';
+  points: [number, number][];
+  filters: FilterInfo[];
 }
 
 export interface PluginAction {

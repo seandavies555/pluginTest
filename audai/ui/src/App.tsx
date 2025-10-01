@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { StfGraph } from './components/StfGraph';
+import { FilterInfo } from './components/FilterInfo';
 
 import {
   PluginMessage,
@@ -7,14 +8,18 @@ import {
   SetSizeMessage,
   StfDataMessage,
   BypassStateMessage,
+  BestChainMessage,
   SetSizeAction,
   SetBypassAction,
   sendToPlugin,
+  FilterInfo as FilterInfoType,
 } from './types';
 
 const App: React.FC = () => {
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [stfData, setStfData] = useState<[number, number][]>([]);
+  const [chainData, setChainData] = useState<[number, number][]>([]);
+  const [filters, setFilters] = useState<FilterInfoType[]>([]);
   const [bypassed, setBypassed] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [resizeStart, setResizeStart] = useState({
@@ -47,6 +52,12 @@ const App: React.FC = () => {
       case 'bypass_state': {
         const bypassMsg = msg as BypassStateMessage;
         setBypassed(bypassMsg.bypassed);
+        break;
+      }
+      case 'best_chain': {
+        const chainMsg = msg as BestChainMessage;
+        setChainData(chainMsg.points || []);
+        setFilters(chainMsg.filters || []);
         break;
       }
     }
@@ -128,6 +139,7 @@ const App: React.FC = () => {
         style={{
           display: 'flex',
           justifyContent: 'flex-start',
+          alignItems: 'center',
           padding: '10px',
           gap: '10px',
         }}
@@ -144,10 +156,13 @@ const App: React.FC = () => {
             backgroundColor: bypassed ? '#ff4444' : '#44ff44',
             color: '#000',
             transition: 'background-color 0.2s',
+            flexShrink: 0,
           }}
         >
           {bypassed ? 'BYPASSED' : 'ACTIVE'}
         </button>
+
+        <FilterInfo filters={filters} />
       </div>
 
       <div
@@ -162,6 +177,7 @@ const App: React.FC = () => {
       >
         <StfGraph
           data={stfData}
+          chainData={chainData}
           width={size.width}
           height={size.height - 100} // Account for controls height
         />

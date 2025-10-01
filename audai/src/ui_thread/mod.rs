@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::AudaiParams;
+use crate::bg_thread::chain::FilterChain;
 
 #[derive(Deserialize)]
 #[serde(tag = "type")]
@@ -27,6 +28,7 @@ pub(crate) struct Data {
 
 pub(crate) enum UiCmd {
     NewStf { data: Vec<FreqValue> },
+    NewBestChain { chain: FilterChain },
     NewDiff { data: f32 },
 }
 
@@ -75,10 +77,12 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
             {
                 let mut new_stf = None;
                 let mut new_diff = None;
+                let mut new_best_chain = None;
                 while let Ok(thing) = receiver.try_recv() {
                     match thing {
                         UiCmd::NewStf { data } => new_stf = Some(data),
                         UiCmd::NewDiff { data } => new_diff = Some(data),
+                        UiCmd::NewBestChain { chain } => new_best_chain = Some(chain),
                     }
                 }
 
@@ -89,6 +93,29 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                     ctx.send_json(json!({
                         "type": "stf_data",
                         "points": stf_points
+                    }));
+                }
+
+                if let Some(chain) = new_best_chain {
+                    // Get transfer function for visualization (20Hz to 20kHz, 48 points per octave)
+                    let transfer_fn = chain.get_transfer_function(20, 20000, 48);
+                    let chain_points: Vec<(f32, f32)> =
+                        transfer_fn.iter().map(|fv| (fv.freq, fv.value)).collect();
+
+                    // Extract filter details for the info panel
+                    let filter_details: Vec<_> = chain.filters.iter().map(|filter| {
+                        json!({
+                            "freq": filter.design.freq,
+                            "gain": filter.design.gain,
+                            "q": filter.design.q,
+                            "type": format!("{:?}", filter.design.filter_type)
+                        })
+                    }).collect();
+
+                    ctx.send_json(json!({
+                        "type": "best_chain",
+                        "points": chain_points,
+                        "filters": filter_details
                     }));
                 }
 

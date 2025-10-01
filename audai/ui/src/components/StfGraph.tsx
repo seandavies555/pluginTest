@@ -2,11 +2,17 @@ import React, { useEffect, useRef, useCallback } from 'react';
 
 interface StfGraphProps {
   data: [number, number][];
+  chainData?: [number, number][];
   width: number;
   height: number;
 }
 
-export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
+export const StfGraph: React.FC<StfGraphProps> = ({
+  data,
+  chainData,
+  width,
+  height,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const freqToX = useCallback((freq: number, canvasWidth: number): number => {
@@ -110,7 +116,39 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
     // Draw grid
     drawGrid(ctx, canvas.width, canvas.height);
 
-    // Draw STF data
+    // Draw best chain data (in red, behind STF)
+    if (chainData && chainData.length > 0) {
+      ctx.strokeStyle = '#ff0000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      let firstPoint = true;
+      chainData.forEach(([freq, value]) => {
+        const x = freqToX(freq, canvas.width);
+        const y = dbToY(value, canvas.height);
+
+        if (firstPoint) {
+          ctx.moveTo(x, y);
+          firstPoint = false;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+
+      ctx.stroke();
+
+      // Draw points for chain
+      ctx.fillStyle = '#ff0000';
+      chainData.forEach(([freq, value]) => {
+        const x = freqToX(freq, canvas.width);
+        const y = dbToY(value, canvas.height);
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, 2 * Math.PI);
+        ctx.fill();
+      });
+    }
+
+    // Draw STF data (on top)
     if (data.length > 0) {
       ctx.strokeStyle = '#00ff88';
       ctx.lineWidth = 2;
@@ -141,7 +179,7 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
         ctx.fill();
       });
     }
-  }, [data, freqToX, dbToY, drawGrid]);
+  }, [data, chainData, freqToX, dbToY, drawGrid]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

@@ -12,7 +12,7 @@ use super::chain::FilterChain;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
-pub const CHAINS_PER_GENERATION: usize = 10;
+pub const CHAINS_PER_GENERATION: usize = 5;
 
 pub const FILTERS_PER_CHAIN: usize = 5;
 
@@ -138,6 +138,10 @@ impl FilterZone {
         sorted_chains.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
 
         nih_log!("scores are {sorted_chains:?}");
+
+        if let Some(best_chain) = self.chain_pool.get(&sorted_chains.first().unwrap().0) {
+            let _ = self.ui_tx.send(UiCmd::NewBestChain { chain: best_chain.clone() });
+        }
 
         let num_promoted = (CHAINS_PER_GENERATION as f32 * PROMOTION_PERCENTAGE).round() as usize;
         let promoted_ids: Vec<Uuid> =

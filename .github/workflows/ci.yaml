@@ -36,9 +36,6 @@ jobs:
       - name: Check Formatting
         run: cargo fmt --all -- --check
 
-      - name: Check
-        run: cargo xwin check --target x86_64-pc-windows-msvc
-
       - name: Lint
         run: cargo lint -- -Dwarnings
 

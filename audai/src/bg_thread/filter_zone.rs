@@ -178,6 +178,10 @@ impl FilterZone {
                         .push(Filter::new_from_existing_design(*filter_design, self.channels));
                 }
                 attempts += 1;
+
+                if attempts.is_power_of_two() && attempts > 16 {
+                    nih_log!("{} attempts made", attempts);
+                }
             }
 
             if new_filters.len() == FILTERS_PER_CHAIN {

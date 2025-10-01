@@ -48,6 +48,9 @@ jobs:
       - name: Audit
         run: cargo audit
 
+      - name: License check
+        run: cargo deny check licenses
+
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:

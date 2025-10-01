@@ -2,6 +2,7 @@ use num::Complex;
 use num::complex::ComplexFloat;
 use rand::Rng;
 use rand_distr::Normal;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 /// Maximum frequency a bell filter should have as its Fc
 pub const FC_MAX: u32 = 20000;
@@ -26,7 +27,7 @@ const STDEV_Q: f32 = 0.5 * 0.5;
 use crate::TWO_PI;
 
 /// Contains all design characteristics for a filter, along with the coefficients for a bi quad.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct FilterDesign {
     /// Unique ID of the filter design.
     pub id: Uuid,
@@ -45,7 +46,7 @@ pub struct FilterDesign {
     pub a2: f32,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum FilterType {
     Bell,
     LowShelf,

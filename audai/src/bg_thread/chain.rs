@@ -1,8 +1,9 @@
 use rust_dsp::FreqValue;
 use rust_dsp::filter::FilterWithTaps;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(crate) struct FilterChain {
     pub id: Uuid,
 

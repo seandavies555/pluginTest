@@ -1,8 +1,9 @@
 use filter_design::{FilterDesign, FilterType};
+use serde::{Deserialize, Serialize};
 pub mod filter_design;
 #[cfg(test)]
 mod tests;
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilterWithTaps {
     pub design: FilterDesign,
 
@@ -71,7 +72,7 @@ impl FilterWithTaps {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct FilterTaps {
     x1: f32,
     x2: f32,

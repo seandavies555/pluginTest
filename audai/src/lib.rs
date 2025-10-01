@@ -13,18 +13,22 @@ mod ui_thread;
 
 use ui_thread::{Data, UiCmd};
 
+use crate::bg_thread::chain::FilterChain;
+
 #[derive(Params)]
-pub struct AudaiParams {
+pub(crate) struct AudaiParams {
     /// This plugin really doesn't need its own bypass parameter, but it's still useful to have a
     /// dedicated one so it can be shown in the GUI. This is linked to the host's bypass if the
     /// host supports it.
     #[id = "bypass"]
     pub bypass: BoolParam,
+    #[persist = "chain_pool"]
+    pub chain_pool: Mutex<Vec<FilterChain>>,
 }
 
 impl Default for AudaiParams {
     fn default() -> Self {
-        Self { bypass: BoolParam::new("Bypass", false) }
+        Self { bypass: BoolParam::new("Bypass", false), chain_pool: Mutex::new(Vec::new()) }
     }
 }
 
@@ -89,7 +93,8 @@ impl Plugin for Audai {
         nih_log!("initialise called");
 
         let (ui_tx, ui_rx) = mpsc::channel();
-        self.audio_processor = Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx));
+        self.audio_processor =
+            Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx, self.params.clone()));
 
         if let Some(mut lock) = self.ui_rx.try_lock_for(Duration::from_millis(500)) {
             let _ = lock.replace(ui_rx);

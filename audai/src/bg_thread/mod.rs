@@ -12,6 +12,7 @@ use rust_dsp::FreqValue;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
 use uuid::Uuid;
 
+use crate::AudaiParams;
 use crate::bg_thread::filter_zone::FilterZone;
 use crate::rt_thread::{AudioProcessorCmd, TWO_PI};
 use crate::ui_thread::UiCmd;
@@ -49,6 +50,9 @@ pub struct BGProcessor {
 
     #[allow(dead_code)]
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+
+    #[allow(dead_code)]
+    params: Arc<AudaiParams>,
 }
 
 #[derive(Debug)]
@@ -63,6 +67,7 @@ impl BGProcessor {
         rx: mpsc::Receiver<BGCmd>,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
+        params: Arc<AudaiParams>,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
@@ -79,8 +84,8 @@ impl BGProcessor {
         let mut ref_audio_mono_buffer = CircularBuffer::boxed();
         ref_audio_mono_buffer.fill(0.0);
 
-        let mut filter_zone = FilterZone::new(fs, 2, audio_processor_tx.clone(), ui_tx.clone());
-        filter_zone.populate_reset_filters();
+        let filter_zone =
+            FilterZone::new(fs, 2, audio_processor_tx.clone(), ui_tx.clone(), &params.clone());
 
         Self {
             aux_circular_buffers,
@@ -93,6 +98,7 @@ impl BGProcessor {
             audio_processor_tx,
             samples_since_calc: 0,
             filter_zone,
+            params,
         }
     }
 

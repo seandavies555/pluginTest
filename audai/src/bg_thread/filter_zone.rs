@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use indexmap::IndexMap;
 use nih_plug::nih_log;
@@ -9,6 +10,7 @@ use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
 use uuid::Uuid;
 
 use super::chain::FilterChain;
+use crate::AudaiParams;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
@@ -27,7 +29,6 @@ const RANDOM_PERCENTAGE: f32 = 0.1;
 const MAX_ATTEMPTS: usize = 1000;
 
 pub struct FilterZone {
-    filter_pool: HashMap<Uuid, FilterDesign>,
     chain_pool: IndexMap<Uuid, FilterChain>,
     current_population_scores: HashMap<Uuid, Vec<f32>>,
     fs: f32,
@@ -35,6 +36,7 @@ pub struct FilterZone {
     channels: u32,
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ui_tx: mpsc::Sender<UiCmd>,
+    params: Arc<AudaiParams>,
 }
 
 impl FilterZone {
@@ -43,9 +45,9 @@ impl FilterZone {
         channels: u32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
+        params: &Arc<AudaiParams>,
     ) -> Self {
-        Self {
-            filter_pool: Default::default(),
+        let mut zone = Self {
             chain_pool: Default::default(),
             current_chain: None,
             current_population_scores: Default::default(),
@@ -53,19 +55,39 @@ impl FilterZone {
             channels,
             audio_processor_tx,
             ui_tx,
+            params: params.clone(),
+        };
+
+        if let Some(lock) = params.chain_pool.try_lock_for(Duration::from_millis(50)) {
+            if lock.len() == CHAINS_PER_GENERATION {
+                nih_log!("loading chains from params");
+                for chain in lock.iter() {
+                    zone.chain_pool.insert(chain.id, chain.clone());
+                }
+            } else {
+                nih_log!("not loading chains from params, wrong length {}", lock.len());
+                zone.populate_reset_filters();
+            }
+        } else {
+            nih_log!("not loading chains from params, couldnt get lock ");
+            zone.populate_reset_filters();
         }
+
+        let (_, first_chain) = zone.chain_pool.get_index(0).unwrap();
+
+        zone.set_new_chain(&first_chain.clone());
+
+        zone
     }
 
     pub(crate) fn populate_reset_filters(&mut self) {
         self.chain_pool = Default::default();
-        self.filter_pool = Default::default();
 
         self.current_population_scores = Default::default();
         for _ in 0..CHAINS_PER_GENERATION {
             let mut chain_filters = Vec::new();
             for _ in 0..FILTERS_PER_CHAIN {
                 let design = FilterDesign::new_random(self.fs);
-                self.filter_pool.insert(design.id, design);
 
                 chain_filters.push(FilterWithTaps::new_from_existing_design(design, self.channels));
             }
@@ -73,10 +95,6 @@ impl FilterZone {
 
             self.chain_pool.insert(chain.id, chain);
         }
-
-        let (_, first_chain) = self.chain_pool.get_index(0).unwrap();
-
-        self.set_new_chain(&first_chain.clone());
     }
 
     pub(crate) fn supply_filter_score(
@@ -227,6 +245,10 @@ impl FilterZone {
         // Update the population
         self.chain_pool = new_population;
         self.current_population_scores.clear();
+        if let Some(mut lock) = self.params.chain_pool.try_lock_for(Duration::from_millis(50)) {
+            *lock = self.chain_pool.values().cloned().collect();
+            nih_log!("chains written to mutex {}", lock.len());
+        }
 
         nih_log!("New generation ready with {} chains", self.chain_pool.len());
 

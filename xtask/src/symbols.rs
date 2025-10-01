@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 /// Check whether a binary exports the specified symbol. Used to detect the plugin formats supported
 /// by a plugin library. Returns an error if the binary cuuld not be read. This function will also

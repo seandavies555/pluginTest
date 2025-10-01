@@ -2,28 +2,28 @@ pub mod filter;
 
 use num::complex::ComplexFloat;
 use realfft::RealFftPlanner;
-const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
+const TWO_PI: f32 = 2.0 * std::f32::consts::PI;
 
-pub fn generate_sine_wave(length_ms: usize, freq: f64, sample_rate: u32) -> Vec<f64> {
+pub fn generate_sine_wave(length_ms: usize, freq: f32, sample_rate: u32) -> Vec<f32> {
     let mut results = Vec::new();
 
     let length_samples: usize = sample_rate as usize * length_ms / 1000;
 
     for i in 0..=length_samples {
-        let time = i as f64 / sample_rate as f64;
-        let y = f64::sin(TWO_PI * freq * time);
+        let time = i as f32 / sample_rate as f32;
+        let y = f32::sin(TWO_PI * freq * time);
         results.push(y);
     }
 
     results
 }
 
-pub fn generate_sine_wave_samples(length_samples: usize, freq: f64, sample_rate: f64) -> Vec<f64> {
+pub fn generate_sine_wave_samples(length_samples: usize, freq: f32, sample_rate: f32) -> Vec<f32> {
     let mut results = Vec::new();
 
     for i in 0..length_samples {
-        let time = i as f64 / sample_rate;
-        let y = f64::sin(TWO_PI * freq * time);
+        let time = i as f32 / sample_rate;
+        let y = f32::sin(TWO_PI * freq * time);
         results.push(y);
     }
 
@@ -31,20 +31,20 @@ pub fn generate_sine_wave_samples(length_samples: usize, freq: f64, sample_rate:
 }
 
 // hann/hanning window.
-pub fn apply_window(signal: &[f64]) -> Vec<f64> {
+pub fn apply_window(signal: &[f32]) -> Vec<f32> {
     let mut windowed = Vec::new();
 
     for i in 0..signal.len() {
-        let thing = 1.0 - f64::cos(TWO_PI * i as f64 / signal.len() as f64);
+        let thing = 1.0 - f32::cos(TWO_PI * i as f32 / signal.len() as f32);
         windowed.push(signal[i] * thing);
     }
 
     windowed
 }
 
-pub fn fft_audio(audio: &[f64], sample_rate: f64) -> Vec<FreqValue> {
+pub fn fft_audio(audio: &[f32], sample_rate: f32) -> Vec<FreqValue> {
     // make a planner
-    let mut planner = RealFftPlanner::<f64>::new();
+    let mut planner = RealFftPlanner::<f32>::new();
 
     let mut windowed_values = apply_window(audio);
 
@@ -54,21 +54,21 @@ pub fn fft_audio(audio: &[f64], sample_rate: f64) -> Vec<FreqValue> {
 
     planned_fft.process(&mut windowed_values, &mut spectrum).unwrap();
 
-    let freq_increment = (sample_rate / 2.0) / (spectrum.len() - 1) as f64;
+    let freq_increment = (sample_rate / 2.0) / (spectrum.len() - 1) as f32;
 
     spectrum
         .iter()
         .enumerate()
         .map(|(i, linear_value)| FreqValue {
-            freq: i as f64 * freq_increment,
+            freq: i as f32 * freq_increment,
             // divide by spectrum length or audio length?
-            value: 20.0 * f64::log10(linear_value.abs() / spectrum.len() as f64),
+            value: 20.0 * f32::log10(linear_value.abs() / spectrum.len() as f32),
         })
         .collect()
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct FreqValue {
-    pub freq: f64,
-    pub value: f64,
+    pub freq: f32,
+    pub value: f32,
 }

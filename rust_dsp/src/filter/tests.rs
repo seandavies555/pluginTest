@@ -3,8 +3,8 @@ use crate::generate_sine_wave;
 const CHANNELS: usize = 1;
 const CHANNEL: usize = 0;
 
-fn get_db_from_ratio(ratio: f64) -> f64 {
-    20.0 * f64::log10(ratio)
+fn get_db_from_ratio(ratio: f32) -> f32 {
+    20.0 * f32::log10(ratio)
 }
 
 mod low_pass {
@@ -28,14 +28,14 @@ mod low_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         assert!(measured_change.abs() < 0.005, "measured change was {measured_change}");
@@ -59,14 +59,14 @@ mod low_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         assert!(measured_change < -60.0, "measured change was {measured_change}");
@@ -93,14 +93,14 @@ mod high_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
         assert!(measured_change < -60.0, "measured change was {measured_change}");
     }
@@ -123,14 +123,14 @@ mod high_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
         assert!(measured_change.abs() < 0.005, "measured change was {measured_change}");
     }
@@ -156,14 +156,14 @@ mod low_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         let measured_diff = filter_gain - measured_change;
@@ -189,14 +189,14 @@ mod low_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         assert!(measured_change.abs() < 0.005, "measured change was {}", measured_change.abs());
@@ -224,14 +224,14 @@ mod high_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         let measured_diff = filter_gain - measured_change;
@@ -257,14 +257,14 @@ mod high_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         assert!(measured_change.abs() < 0.005, "measured change was {}", measured_change.abs());
@@ -294,7 +294,7 @@ mod bell {
         for _i in 0..1000 {
             silence.push(0.0);
         }
-        let mut results: Vec<f64> = Vec::new();
+        let mut results: Vec<f32> = Vec::new();
 
         for value in &silence {
             results.push(filter.supply_sample(*value, CHANNEL));
@@ -321,14 +321,14 @@ mod bell {
             CHANNELS,
         );
 
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         let measured_diff = filter_gain - measured_change;
@@ -356,14 +356,14 @@ mod bell {
             CHANNELS,
         );
 
-        let mut outputs: Vec<f64> = Vec::new();
+        let mut outputs: Vec<f32> = Vec::new();
 
         for value in &inputs {
             outputs.push(filter.supply_sample(*value, CHANNEL));
         }
 
-        let in_sum: f64 = inputs.iter().map(|v| v.abs()).sum();
-        let out_sum: f64 = outputs.iter().map(|v| v.abs()).sum();
+        let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
         let measured_change = get_db_from_ratio(out_sum / in_sum);
 
         assert!(measured_change.abs() < 0.005, "measured change was {measured_change}");

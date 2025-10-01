@@ -1,5 +1,5 @@
 export interface PluginMessage {
-  type: 'param_change' | 'set_size' | 'stf_data';
+  type: 'param_change' | 'set_size' | 'stf_data' | 'bypass_state';
 }
 
 export interface ParamChangeMessage extends PluginMessage {
@@ -20,14 +20,24 @@ export interface StfDataMessage extends PluginMessage {
   points: [number, number][];
 }
 
+export interface BypassStateMessage extends PluginMessage {
+  type: 'bypass_state';
+  bypassed: boolean;
+}
+
 export interface PluginAction {
-  type: 'Init' | 'SetSize' | 'SetGain';
+  type: 'Init' | 'SetSize' | 'SetBypass';
 }
 
 export interface SetSizeAction extends PluginAction {
   type: 'SetSize';
   width: number;
   height: number;
+}
+
+export interface SetBypassAction extends PluginAction {
+  type: 'SetBypass';
+  bypassed: boolean;
 }
 
 declare global {

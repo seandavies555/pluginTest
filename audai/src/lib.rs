@@ -1,17 +1,16 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use atomic_float::AtomicF32;
-use audio_processor::AudioProcessor;
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-use rust_dsp::FreqValue;
-use triple_buffer::TripleBuffer;
+use rt_thread::RTProcessor;
+use tokio::sync;
 
-mod audio_processor;
-mod editor;
+mod bg_thread;
 
-use crate::editor::Data;
+mod rt_thread;
+mod ui_thread;
+
+use ui_thread::{Data, UiCmd};
 
 #[derive(Params)]
 pub struct AudaiParams {
@@ -20,65 +19,31 @@ pub struct AudaiParams {
     /// host supports it.
     #[id = "bypass"]
     pub bypass: BoolParam,
-
-    #[id = "gain"]
-    pub gain: FloatParam,
-    gain_value_changed: Arc<AtomicBool>,
 }
 
 impl Default for AudaiParams {
     fn default() -> Self {
-        let gain_value_changed = Arc::new(AtomicBool::new(false));
-        let v = gain_value_changed.clone();
-        let param_callback = Arc::new(move |_: f32| {
-            v.store(true, Ordering::Relaxed);
-        });
-        Self {
-            bypass: BoolParam::new("Bypass", false),
-            gain: FloatParam::new(
-                "Gain",
-                util::db_to_gain(0.0),
-                FloatRange::Skewed {
-                    min: util::db_to_gain(-30.0),
-                    max: util::db_to_gain(30.0),
-                    factor: FloatRange::gain_skew_factor(-30.0, 30.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(50.0))
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
-            .with_string_to_value(formatters::s2v_f32_gain_to_db())
-            .with_callback(param_callback.clone()),
-            gain_value_changed,
-        }
+        Self { bypass: BoolParam::new("Bypass", false) }
     }
 }
 
 pub struct Audai {
     params: Arc<AudaiParams>,
 
-    audio_processor: Option<AudioProcessor>,
+    audio_processor: Option<RTProcessor>,
 
     diff: Arc<AtomicF32>,
 
-    /// When the GUI is open we compute the spectrum on the audio thread and send it to the GUI.
-    triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
-    /// This can be cloned and moved into the editor.
-    triple_buffer_output: Arc<Mutex<triple_buffer::Output<Vec<FreqValue>>>>,
+    ui_rx: Arc<Mutex<Option<sync::mpsc::UnboundedReceiver<UiCmd>>>>,
 }
 
 impl Default for Audai {
     fn default() -> Self {
-        let (triple_buffer_input, triple_buffer_output) =
-            TripleBuffer::new(&Vec::with_capacity(40)).split();
-
         Self {
             params: Arc::new(AudaiParams::default()),
             audio_processor: None,
-
+            ui_rx: Arc::new(Mutex::new(None)),
             diff: Arc::new(AtomicF32::new(0.0)),
-            triple_buffer_input,
-            triple_buffer_output: Arc::new(Mutex::new(triple_buffer_output)),
         }
     }
 }
@@ -121,8 +86,14 @@ impl Plugin for Audai {
         _context: &mut impl InitContext<Self>,
     ) -> bool {
         nih_log!("initialise called");
-        if self.audio_processor.is_none() {
-            self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
+
+        let (ui_tx, ui_rx) = sync::mpsc::unbounded_channel();
+        self.audio_processor = Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx));
+
+        if let Ok(mut guard) = self.ui_rx.lock() {
+            *guard = Some(ui_rx);
+        } else {
+            nih_log!("failed to get guard on ui_rx");
         }
 
         true
@@ -134,25 +105,19 @@ impl Plugin for Audai {
         aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        if let Some(ref mut processor) = self.audio_processor {
-            let (diff, stf) = processor.supply_audio(buffer, aux);
-
-            if let Some(diff) = diff {
-                self.diff.store(diff, Ordering::Relaxed);
-            }
-
-            if let Some(stf) = stf {
-                self.triple_buffer_input.write(stf);
-            }
+        if !self.params.bypass.value()
+            && let Some(ref mut processor) = self.audio_processor
+        {
+            processor.supply_audio(buffer, aux);
         }
 
         ProcessStatus::Normal
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        let data = Data { spectrum: self.triple_buffer_output.clone() };
-        // crate::editor::create(data, self.params.editor_state.clone())
-        Some(editor::editor2(data, self.params.clone()))
+        let data = Data { ui_receiver: self.ui_rx.clone(), diff: self.diff.clone() };
+
+        Some(ui_thread::create_editor(data, self.params.clone()))
     }
 }
 

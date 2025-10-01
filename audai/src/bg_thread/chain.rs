@@ -3,8 +3,7 @@ use rust_dsp::filter::Filter;
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone)]
-pub struct FilterChain {
-    #[allow(dead_code)]
+pub(crate) struct FilterChain {
     pub id: Uuid,
 
     pub filters: Vec<Filter>,
@@ -16,12 +15,12 @@ impl FilterChain {
     }
 
     pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
-        let mut sample_2 = sample as f64;
+        let mut sample_2 = sample;
 
         for filter in &mut self.filters {
             sample_2 = filter.supply_sample(sample_2, channel);
         }
-        sample_2 as f32
+        sample_2
     }
 
     pub fn get_transfer_function(
@@ -40,7 +39,7 @@ impl FilterChain {
             let power = i as f32 * (1.0 / values_per_octave as f32);
             let freq = 20.0 * f32::powf(2.0, power);
             let response = self.get_transfer_function_at_f(freq);
-            freqs.push(FreqValue { freq: freq as f64, value: response as f64 });
+            freqs.push(FreqValue { freq, value: response });
         }
 
         freqs
@@ -49,8 +48,8 @@ impl FilterChain {
     fn get_transfer_function_at_f(&self, f: f32) -> f32 {
         let mut sum = 0.0;
         for filter in &self.filters {
-            let value = filter.get_response_at_f(f as f64);
-            sum += value as f32;
+            let value = filter.get_response_at_f(f);
+            sum += value;
         }
         sum
     }

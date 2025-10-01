@@ -6,13 +6,16 @@ import {
   ParamChangeMessage,
   SetSizeMessage,
   StfDataMessage,
+  BypassStateMessage,
   SetSizeAction,
+  SetBypassAction,
   sendToPlugin,
 } from './types';
 
 const App: React.FC = () => {
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [stfData, setStfData] = useState<[number, number][]>([]);
+  const [bypassed, setBypassed] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [resizeStart, setResizeStart] = useState({
     x: 0,
@@ -39,6 +42,11 @@ const App: React.FC = () => {
       case 'stf_data': {
         const stfMsg = msg as StfDataMessage;
         setStfData(stfMsg.points || []);
+        break;
+      }
+      case 'bypass_state': {
+        const bypassMsg = msg as BypassStateMessage;
+        setBypassed(bypassMsg.bypassed);
         break;
       }
     }
@@ -97,6 +105,15 @@ const App: React.FC = () => {
     };
   }, [handlePluginMessage, handleMouseMove, handleMouseUp]);
 
+  const toggleBypass = useCallback(() => {
+    const newBypassState = !bypassed;
+    setBypassed(newBypassState);
+    sendToPlugin({
+      type: 'SetBypass',
+      bypassed: newBypassState,
+    } as SetBypassAction);
+  }, [bypassed]);
+
   return (
     <div
       style={{
@@ -107,7 +124,31 @@ const App: React.FC = () => {
         position: 'relative',
       }}
     >
-      
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-start',
+          padding: '10px',
+          gap: '10px',
+        }}
+      >
+        <button
+          onClick={toggleBypass}
+          style={{
+            padding: '8px 16px',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            borderRadius: '4px',
+            border: 'none',
+            cursor: 'pointer',
+            backgroundColor: bypassed ? '#ff4444' : '#44ff44',
+            color: '#000',
+            transition: 'background-color 0.2s',
+          }}
+        >
+          {bypassed ? 'BYPASSED' : 'ACTIVE'}
+        </button>
+      </div>
 
       <div
         style={{

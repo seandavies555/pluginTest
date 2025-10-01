@@ -64,10 +64,9 @@ impl RTProcessor {
 
         self.send_audio_to_bg(audio, aux_inputs);
 
-        while let Ok(thing) = self.rx.try_recv() {
-            match thing {
+        while let Ok(cmd) = self.rx.try_recv() {
+            match cmd {
                 AudioProcessorCmd::NewChain(filter_chain) => {
-                    nih_log!("setting current chain with id {}", filter_chain.id);
                     self.current_chain = Some(filter_chain);
                 }
             }

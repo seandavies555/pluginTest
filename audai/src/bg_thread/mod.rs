@@ -93,6 +93,9 @@ impl BGProcessor {
         let mut ref_audio_mono_buffer = CircularBuffer::boxed();
         ref_audio_mono_buffer.fill(0.0);
 
+        let mut filter_zone = FilterZone::new(fs, 2, audio_processor_tx.clone(), ui_tx.clone());
+        filter_zone.populate_reset_filters();
+
         Self {
             aux_circular_buffers,
             ref_audio_mono_buffer,
@@ -100,11 +103,10 @@ impl BGProcessor {
             planned_fft,
             fs,
             rx,
-            ui_tx: ui_tx.clone(),
-            audio_processor_tx: audio_processor_tx.clone(),
+            ui_tx,
+            audio_processor_tx,
             samples_since_calc: 0,
-
-            filter_zone: FilterZone::new(fs, 2, audio_processor_tx, ui_tx),
+            filter_zone,
         }
     }
 

@@ -18,7 +18,7 @@ pub const FILTERS_PER_CHAIN: usize = 5;
 
 pub const SCORES_NEEDED: usize = 10;
 
-const SCORE_THRESHOLD: f32 = 0.1;
+const SCORE_THRESHOLD: f32 = 0.001;
 
 const PROMOTION_PERCENTAGE: f32 = 0.3;
 
@@ -112,11 +112,17 @@ impl FilterZone {
     }
 
     fn set_new_chain(&mut self, new_chain: &FilterChain) {
-        let _ = self.audio_processor_tx.send(AudioProcessorCmd::NewChain(new_chain.clone()));
+        if let Err(e) = self.audio_processor_tx.send(AudioProcessorCmd::NewChain(new_chain.clone()))
+        {
+            nih_log!("failed to send new chain {e:?}");
+        }
         self.current_chain = Some(new_chain.clone());
-        let _ = self
+        if let Err(e) = self
             .ui_tx
-            .send(UiCmd::NewStf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) });
+            .send(UiCmd::NewStf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) })
+        {
+            nih_log!("failed to send new stf {e:?}");
+        }
     }
 
     fn next_generation(&mut self) {

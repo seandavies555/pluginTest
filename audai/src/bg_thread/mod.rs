@@ -167,7 +167,9 @@ impl BGProcessor {
             nih_log!("failed to supply filter score {:?}", e);
         }
 
-        let _ = self.ui_tx.send(UiCmd::NewDiff { data: average_score });
+        if let Err(e) = self.ui_tx.send(UiCmd::NewDiff { data: average_score }) {
+            nih_log!("failed to send new diff {e:?}");
+        }
     }
 
     fn fft(&self, circ_buffer_iter: Iter<f32>) -> Vec<FreqValue> {

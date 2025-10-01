@@ -1,33 +1,3 @@
-// # Proposed Improvements for FilterZone
-//
-// ## Current Issues:
-// 1. **Incomplete Genetic Algorithm**: The `next_generation()` method calculates scores but doesn't
-//    use them for selection - it just creates random chains. Need to implement actual evolution
-//    logic.
-//
-// 2. **Magic Constants**: CHAINS_PER_GENERATION, FILTERS_PER_CHAIN, SCORES_NEEDED should be
-//    configurable or at least justified with comments explaining the values.
-//
-// 5. **Missing Selection Strategy**: Need to implement:
-//    - Fitness-based selection (keep top N% of chains)
-//    - Crossover (combine filters from parent chains)
-//    - Mutation (modify existing filter parameters)
-//
-// 7. **No Error Handling**: Channel sends with `let _ =` ignore errors. Should log failures or
-//    propagate errors appropriately.
-//
-// 9. **Missing Documentation**: Public methods lack doc comments explaining:
-//    - What scores represent
-//    - When/how often to call methods
-//    - Thread safety guarantees
-//
-// ## Suggested Refactoring:
-// - Add `GenerationPhase` enum to track state (Evaluating, Evolving, etc.)
-// - Extract genetic algorithm operations into separate methods
-// - Add comprehensive doc comments
-// - Implement proper fitness-based selection and crossover
-// - Add logging/metrics for evolution progress
-
 use std::collections::HashMap;
 
 use indexmap::IndexMap;

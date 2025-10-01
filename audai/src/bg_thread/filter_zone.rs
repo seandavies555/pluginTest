@@ -12,11 +12,11 @@ use super::chain::FilterChain;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
-pub const CHAINS_PER_GENERATION: usize = 5;
+pub const CHAINS_PER_GENERATION: usize = 10;
 
 pub const FILTERS_PER_CHAIN: usize = 5;
 
-pub const SCORES_NEEDED: usize = 5;
+pub const SCORES_NEEDED: usize = 10;
 
 const SCORE_THRESHOLD: f32 = 0.1;
 

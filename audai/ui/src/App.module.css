@@ -9,31 +9,44 @@
 .controlsBar {
   display: flex;
   justify-content: flex-start;
-  align-items: center;
+  align-items: flex-start;
   padding: 10px;
-  gap: 10px;
+  gap: 20px;
   padding-top: 0;
 }
 
-.bypassButton {
-  padding: 8px 16px;
-  font-size: 14px;
-  font-weight: bold;
-  border-radius: 4px;
-  border: none;
+.buttonGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.controlButton {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: normal;
+  border-radius: 3px;
+  border: 1px solid #444;
   cursor: pointer;
   transition: background-color 0.2s;
-  flex-shrink: 0;
+  background-color: transparent;
+  color: #ccc;
+  min-width: 100px;
 }
 
-.bypassButtonActive {
-  background-color: #4f4;
-  color: #000;
+.controlButton:hover {
+  border-color: #666;
 }
 
-.bypassButtonBypassed {
-  background-color: #f44;
-  color: #000;
+.controlButtonActive {
+  background-color: #c44;
+  color: #fff;
+  border-color: #c44;
+}
+
+.controlButtonActive:hover {
+  background-color: #d55;
+  border-color: #d55;
 }
 
 .graphContainer {

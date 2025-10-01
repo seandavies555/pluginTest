@@ -4,6 +4,7 @@ export interface PluginMessage {
     | 'set_size'
     | 'stf_data'
     | 'bypass_state'
+    | 'pause_state'
     | 'best_chain';
 }
 
@@ -30,6 +31,11 @@ export interface BypassStateMessage extends PluginMessage {
   bypassed: boolean;
 }
 
+export interface PauseStateMessage extends PluginMessage {
+  type: 'pause_state';
+  paused: boolean;
+}
+
 export interface FilterInfo {
   freq: number;
   gain: number;
@@ -44,7 +50,7 @@ export interface BestChainMessage extends PluginMessage {
 }
 
 export interface PluginAction {
-  type: 'Init' | 'SetSize' | 'SetBypass';
+  type: 'Init' | 'SetSize' | 'SetBypass' | 'SetPause';
 }
 
 export interface SetSizeAction extends PluginAction {
@@ -56,6 +62,11 @@ export interface SetSizeAction extends PluginAction {
 export interface SetBypassAction extends PluginAction {
   type: 'SetBypass';
   bypassed: boolean;
+}
+
+export interface SetPauseAction extends PluginAction {
+  type: 'SetPause';
+  paused: boolean;
 }
 
 declare global {

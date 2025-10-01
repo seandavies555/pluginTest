@@ -14,13 +14,6 @@
   font-style: italic;
 }
 
-.label {
-  font-weight: bold;
-  color: #f00;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
 .table {
   border-collapse: collapse;
   font-size: 11px;

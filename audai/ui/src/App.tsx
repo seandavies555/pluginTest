@@ -9,9 +9,11 @@ import {
   SetSizeMessage,
   StfDataMessage,
   BypassStateMessage,
+  PauseStateMessage,
   BestChainMessage,
   SetSizeAction,
   SetBypassAction,
+  SetPauseAction,
   sendToPlugin,
   FilterInfo as FilterInfoType,
 } from './types';
@@ -22,6 +24,7 @@ const App: React.FC = () => {
   const [chainData, setChainData] = useState<[number, number][]>([]);
   const [filters, setFilters] = useState<FilterInfoType[]>([]);
   const [bypassed, setBypassed] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [resizeStart, setResizeStart] = useState({
     x: 0,
@@ -53,6 +56,11 @@ const App: React.FC = () => {
       case 'bypass_state': {
         const bypassMsg = msg as BypassStateMessage;
         setBypassed(bypassMsg.bypassed);
+        break;
+      }
+      case 'pause_state': {
+        const pauseMsg = msg as PauseStateMessage;
+        setPaused(pauseMsg.paused);
         break;
       }
       case 'best_chain': {
@@ -126,17 +134,37 @@ const App: React.FC = () => {
     } as SetBypassAction);
   }, [bypassed]);
 
+  const togglePause = useCallback(() => {
+    const newPauseState = !paused;
+    setPaused(newPauseState);
+    sendToPlugin({
+      type: 'SetPause',
+      paused: newPauseState,
+    } as SetPauseAction);
+  }, [paused]);
+
   return (
     <div className={styles.container}>
       <div className={styles.controlsBar}>
-        <button
-          onClick={toggleBypass}
-          className={`${styles.bypassButton} ${
-            bypassed ? styles.bypassButtonBypassed : styles.bypassButtonActive
-          }`}
-        >
-          {bypassed ? 'BYPASSED' : 'ACTIVE'}
-        </button>
+        <div className={styles.buttonGroup}>
+          <button
+            onClick={toggleBypass}
+            className={`${styles.controlButton} ${
+              bypassed ? styles.controlButtonActive : ''
+            }`}
+          >
+            Bypass
+          </button>
+
+          <button
+            onClick={togglePause}
+            className={`${styles.controlButton} ${
+              paused ? styles.controlButtonActive : ''
+            }`}
+          >
+            Pause Evolution
+          </button>
+        </div>
 
         <FilterInfo filters={filters} />
       </div>

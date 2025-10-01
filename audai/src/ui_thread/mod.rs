@@ -18,6 +18,7 @@ enum Action {
     Init,
     SetSize { width: u32, height: u32 },
     SetBypass { bypassed: bool },
+    SetPause { paused: bool },
 }
 
 #[derive(Clone)]
@@ -26,6 +27,7 @@ pub(crate) struct Data {
     pub(crate) diff: Arc<AtomicF32>,
 }
 
+#[allow(clippy::enum_variant_names)]
 pub(crate) enum UiCmd {
     NewStf { data: Vec<FreqValue> },
     NewBestChain { chain: FilterChain },
@@ -58,12 +60,23 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                                 "type": "bypass_state",
                                 "bypassed": params.bypass.value()
                             }));
+                            ctx.send_json(json!({
+                                "type": "pause_state",
+                                "paused": params.paused.value()
+                            }));
                         }
                         Action::SetBypass { bypassed } => {
                             setter.set_parameter(&params.bypass, bypassed);
                             ctx.send_json(json!({
                                 "type": "bypass_state",
                                 "bypassed": bypassed
+                            }));
+                        }
+                        Action::SetPause { paused } => {
+                            setter.set_parameter(&params.paused, paused);
+                            ctx.send_json(json!({
+                                "type": "pause_state",
+                                "paused": paused
                             }));
                         }
                     }
@@ -103,14 +116,18 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                         transfer_fn.iter().map(|fv| (fv.freq, fv.value)).collect();
 
                     // Extract filter details for the info panel
-                    let filter_details: Vec<_> = chain.filters.iter().map(|filter| {
-                        json!({
-                            "freq": filter.design.freq,
-                            "gain": filter.design.gain,
-                            "q": filter.design.q,
-                            "type": format!("{:?}", filter.design.filter_type)
+                    let filter_details: Vec<_> = chain
+                        .filters
+                        .iter()
+                        .map(|filter| {
+                            json!({
+                                "freq": filter.design.freq,
+                                "gain": filter.design.gain,
+                                "q": filter.design.q,
+                                "type": format!("{:?}", filter.design.filter_type)
+                            })
                         })
-                    }).collect();
+                        .collect();
 
                     ctx.send_json(json!({
                         "type": "best_chain",

@@ -20,11 +20,14 @@ pub(crate) struct AudaiParams {
     /// host supports it.
     #[id = "bypass"]
     pub bypass: BoolParam,
+
+    #[id = "paused"]
+    pub paused: BoolParam,
 }
 
 impl Default for AudaiParams {
     fn default() -> Self {
-        Self { bypass: BoolParam::new("Bypass", false) }
+        Self { bypass: BoolParam::new("Bypass", false), paused: BoolParam::new("Pause", false) }
     }
 }
 
@@ -89,7 +92,8 @@ impl Plugin for Audai {
         nih_log!("initialise called");
 
         let (ui_tx, ui_rx) = mpsc::channel();
-        self.audio_processor = Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx));
+        self.audio_processor =
+            Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx, self.params.clone()));
 
         if let Some(mut lock) = self.ui_rx.try_lock_for(Duration::from_millis(500)) {
             let _ = lock.replace(ui_rx);

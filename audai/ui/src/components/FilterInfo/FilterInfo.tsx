@@ -15,7 +15,6 @@ export const FilterInfo: React.FC<FilterInfoProps> = ({ filters }) => {
 
   return (
     <div className={styles.container}>
-      <div className={styles.label}>Best Chain:</div>
       <table className={styles.table}>
         <thead>
           <tr>

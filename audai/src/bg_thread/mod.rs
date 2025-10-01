@@ -129,8 +129,6 @@ impl BGProcessor {
                 self.compare_aux_with_audio(chain_id);
                 self.samples_since_calc = 0;
             }
-        } else {
-            nih_log!("chain id check failed");
         }
     }
 

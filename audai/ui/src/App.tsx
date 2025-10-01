@@ -148,12 +148,6 @@ const App: React.FC = () => {
           width={size.width}
           height={size.height - 100} // Account for controls height
         />
-
-        <div className={styles.stfInfo}>
-          {stfData.length > 0
-            ? `STF Data: ${stfData.length} points`
-            : 'Waiting for STF data...'}
-        </div>
       </div>
 
       {/* Corner resize handle */}

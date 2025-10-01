@@ -12,6 +12,7 @@
   align-items: center;
   padding: 10px;
   gap: 10px;
+  padding-top: 0;
 }
 
 .bypassButton {
@@ -42,17 +43,6 @@
   border-radius: 5px;
   border: 1px solid #444;
   overflow: hidden;
-}
-
-.stfInfo {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: rgb(0 0 0 / 70%);
-  color: #fff;
-  padding: 5px 10px;
-  border-radius: 3px;
-  font-size: 12px;
 }
 
 .resizeHandle {

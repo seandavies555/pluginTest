@@ -8,6 +8,21 @@ interface StfGraphProps {
   height: number;
 }
 
+const StfGraphLegend: React.FC = () => {
+  return (
+    <div className={styles.legend}>
+      <div className={styles.legendItem}>
+        <div className={styles.legendColorGreen} />
+        <span>Current Filters</span>
+      </div>
+      <div className={styles.legendItem}>
+        <div className={styles.legendColorRed} />
+        <span>Best Tested Filters</span>
+      </div>
+    </div>
+  );
+};
+
 export const StfGraph: React.FC<StfGraphProps> = ({
   data,
   chainData,
@@ -191,5 +206,12 @@ export const StfGraph: React.FC<StfGraphProps> = ({
     }
   }, [width, height, drawGraph]);
 
-  return <canvas ref={canvasRef} className={styles.canvas} />;
+  return (
+    <div className={styles.container}>
+      <canvas ref={canvasRef} className={styles.canvas} />
+      <div className={styles.legendOverlay}>
+        <StfGraphLegend />
+      </div>
+    </div>
+  );
 };

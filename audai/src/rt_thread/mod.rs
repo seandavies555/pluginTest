@@ -1,10 +1,9 @@
 use std::f32;
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use nih_plug::prelude::*;
 
-use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
 use crate::bg_thread::{BGCmd, BGProcessor};
 use crate::ui_thread::UiCmd;
@@ -30,7 +29,6 @@ impl RTProcessor {
         audio_io_layout: AudioIOLayout,
         buffer_config: BufferConfig,
         ui_tx: mpsc::Sender<UiCmd>,
-        params: Arc<AudaiParams>,
     ) -> Self {
         nih_log!("new audio processor created");
         let no_of_aux = match audio_io_layout.aux_input_ports.first() {
@@ -48,7 +46,6 @@ impl RTProcessor {
                 buffer_zone_rx,
                 audio_processor_tx,
                 ui_tx,
-                params,
             );
             buffer_zone.main();
         });

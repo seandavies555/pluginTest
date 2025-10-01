@@ -1,6 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::sync::mpsc;
 
 use indexmap::IndexMap;
 use nih_plug::nih_log;
@@ -10,7 +9,6 @@ use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
 use uuid::Uuid;
 
 use super::chain::FilterChain;
-use crate::AudaiParams;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
@@ -36,7 +34,6 @@ pub struct FilterZone {
     channels: u32,
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ui_tx: mpsc::Sender<UiCmd>,
-    params: Arc<AudaiParams>,
 }
 
 impl FilterZone {
@@ -45,7 +42,6 @@ impl FilterZone {
         channels: u32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
-        params: &Arc<AudaiParams>,
     ) -> Self {
         let mut zone = Self {
             chain_pool: Default::default(),
@@ -55,23 +51,9 @@ impl FilterZone {
             channels,
             audio_processor_tx,
             ui_tx,
-            params: params.clone(),
         };
 
-        if let Some(lock) = params.chain_pool.try_lock_for(Duration::from_millis(50)) {
-            if lock.len() == CHAINS_PER_GENERATION {
-                nih_log!("loading chains from params");
-                for chain in lock.iter() {
-                    zone.chain_pool.insert(chain.id, chain.clone());
-                }
-            } else {
-                nih_log!("not loading chains from params, wrong length {}", lock.len());
-                zone.populate_reset_filters();
-            }
-        } else {
-            nih_log!("not loading chains from params, couldnt get lock ");
-            zone.populate_reset_filters();
-        }
+        zone.populate_reset_filters();
 
         let (_, first_chain) = zone.chain_pool.get_index(0).unwrap();
 
@@ -245,10 +227,6 @@ impl FilterZone {
         // Update the population
         self.chain_pool = new_population;
         self.current_population_scores.clear();
-        if let Some(mut lock) = self.params.chain_pool.try_lock_for(Duration::from_millis(50)) {
-            *lock = self.chain_pool.values().cloned().collect();
-            nih_log!("chains written to mutex {}", lock.len());
-        }
 
         nih_log!("New generation ready with {} chains", self.chain_pool.len());
 

@@ -36,6 +36,9 @@ jobs:
       - name: Check Formatting
         run: cargo fmt --all -- --check
 
+      - name: Check
+        run: cargo check --all-targets
+
       - name: Lint
         run: cargo lint -- -Dwarnings
 

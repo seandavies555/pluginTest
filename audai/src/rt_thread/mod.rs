@@ -1,26 +1,21 @@
 use std::f32;
 use std::thread::JoinHandle;
 
-use buffer_zone::BufferZoneCmd;
 use nih_plug::prelude::*;
 use tokio::sync;
 
-use crate::audio_processor::buffer_zone::start_tokio;
-use crate::audio_processor::chain::FilterChain;
-use crate::editor::UiCmd;
+use crate::bg_thread::chain::FilterChain;
+use crate::bg_thread::{BGCmd, start_bg};
+use crate::ui_thread::UiCmd;
 
-pub mod buffer_zone;
-pub mod chain;
-pub mod filter_zone;
-
-const TWO_PI: f32 = f32::consts::PI * 2.0;
+pub(crate) const TWO_PI: f32 = f32::consts::PI * 2.0;
 
 pub(crate) enum AudioProcessorCmd {
     NewChain(FilterChain),
 }
 
-pub struct AudioProcessor {
-    buffer_zone_tx: tokio::sync::mpsc::Sender<BufferZoneCmd>,
+pub struct RTProcessor {
+    buffer_zone_tx: tokio::sync::mpsc::Sender<BGCmd>,
 
     _handle: JoinHandle<()>,
 
@@ -29,7 +24,7 @@ pub struct AudioProcessor {
     current_chain: Option<FilterChain>,
 }
 
-impl AudioProcessor {
+impl RTProcessor {
     /// Create a new `AudioProcessor`.
     pub fn new(
         audio_io_layout: AudioIOLayout,
@@ -47,7 +42,7 @@ impl AudioProcessor {
         let (audio_processor_tx, audio_processor_rx) = sync::mpsc::unbounded_channel();
 
         let handle = std::thread::spawn(move || {
-            start_tokio(
+            start_bg(
                 no_of_aux,
                 buffer_config.sample_rate,
                 buffer_zone_rx,
@@ -67,7 +62,7 @@ impl AudioProcessor {
 
         self.apply_current_filters_to_audio(audio);
 
-        self.send_audio_to_other(audio, aux_inputs);
+        self.send_audio_to_bg(audio, aux_inputs);
 
         while let Ok(thing) = self.rx.try_recv() {
             match thing {
@@ -89,7 +84,7 @@ impl AudioProcessor {
         }
     }
 
-    pub fn send_audio_to_other(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+    pub fn send_audio_to_bg(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         let mut channels = Vec::new();
         for channel in audio.as_slice_immutable() {
             channels.push(channel.to_vec());
@@ -103,7 +98,7 @@ impl AudioProcessor {
         }
 
         if let Some(chain) = &self.current_chain {
-            if let Err(e) = self.buffer_zone_tx.try_send(BufferZoneCmd::Audio {
+            if let Err(e) = self.buffer_zone_tx.try_send(BGCmd::Audio {
                 audio: channels,
                 aux_inputs: auxs,
                 chain_id: chain.id,

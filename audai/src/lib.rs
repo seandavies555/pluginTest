@@ -1,14 +1,16 @@
 use std::sync::{Arc, Mutex};
 
-use audio_processor::AudioProcessor;
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
+use rt_thread::RTProcessor;
 use tokio::sync;
 
-mod audio_processor;
-mod editor;
+mod bg_thread;
 
-use crate::editor::{Data, UiCmd};
+mod rt_thread;
+mod ui_thread;
+
+use ui_thread::{Data, UiCmd};
 
 #[derive(Params)]
 pub struct AudaiParams {
@@ -28,7 +30,7 @@ impl Default for AudaiParams {
 pub struct Audai {
     params: Arc<AudaiParams>,
 
-    audio_processor: Option<AudioProcessor>,
+    audio_processor: Option<RTProcessor>,
 
     diff: Arc<AtomicF32>,
 
@@ -86,7 +88,7 @@ impl Plugin for Audai {
         nih_log!("initialise called");
 
         let (ui_tx, ui_rx) = sync::mpsc::unbounded_channel();
-        self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config, ui_tx));
+        self.audio_processor = Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx));
 
         if let Ok(mut guard) = self.ui_rx.lock() {
             *guard = Some(ui_rx);
@@ -115,7 +117,7 @@ impl Plugin for Audai {
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         let data = Data { ui_receiver: self.ui_rx.clone(), diff: self.diff.clone() };
 
-        Some(editor::create_editor(data, self.params.clone()))
+        Some(ui_thread::create_editor(data, self.params.clone()))
     }
 }
 

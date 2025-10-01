@@ -14,10 +14,9 @@ use tokio::sync::mpsc::Receiver;
 use tokio::{sync, time};
 use uuid::Uuid;
 
-use super::TWO_PI;
-use crate::audio_processor::AudioProcessorCmd;
-use crate::audio_processor::filter_zone::FilterZone;
-use crate::editor::UiCmd;
+use crate::bg_thread::filter_zone::FilterZone;
+use crate::rt_thread::{AudioProcessorCmd, TWO_PI};
+use crate::ui_thread::UiCmd;
 pub const SAMPLE_RATE: usize = 48000;
 pub const RECORDING_LENGTH: usize = 5;
 
@@ -26,7 +25,10 @@ pub const BUFFER_SIZE: usize = RECORDING_LENGTH * SAMPLE_RATE;
 
 pub const RATIO_FOR_OVERLAP: f32 = 1.25;
 
-pub struct BufferZone {
+pub(crate) mod chain;
+mod filter_zone;
+
+pub struct BGProcessor {
     /// Contains the audio from the microphones.
     aux_circular_buffers: Vec<Box<CircularBuffer<BUFFER_SIZE, f32>>>,
 
@@ -39,7 +41,7 @@ pub struct BufferZone {
 
     fs: f32,
 
-    rx: Receiver<BufferZoneCmd>,
+    rx: Receiver<BGCmd>,
 
     samples_since_calc: usize,
 
@@ -52,27 +54,27 @@ pub struct BufferZone {
 }
 
 #[derive(Debug)]
-pub(crate) enum BufferZoneCmd {
+pub(crate) enum BGCmd {
     Audio { audio: Vec<Vec<f32>>, aux_inputs: Vec<Vec<f32>>, chain_id: Uuid },
 }
 
-pub(crate) fn start_tokio(
+pub(crate) fn start_bg(
     no_aux_buffers: usize,
     fs: f32,
-    rx: Receiver<BufferZoneCmd>,
+    rx: Receiver<BGCmd>,
     audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
     ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
 ) {
-    let mut buffer_zone = BufferZone::new(no_aux_buffers, fs, rx, audio_processor_tx, ui_tx);
+    let mut buffer_zone = BGProcessor::new(no_aux_buffers, fs, rx, audio_processor_tx, ui_tx);
     let rt = Runtime::new().unwrap();
     rt.block_on(buffer_zone.main());
 }
 
-impl BufferZone {
+impl BGProcessor {
     pub(crate) fn new(
         no_aux_buffers: usize,
         fs: f32,
-        rx: Receiver<BufferZoneCmd>,
+        rx: Receiver<BGCmd>,
         audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
         ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
     ) -> Self {
@@ -84,7 +86,6 @@ impl BufferZone {
             aux_circular_buffers.push(circ_buffer);
         }
 
-        // make a planner
         let mut planner = RealFftPlanner::<f32>::new();
 
         let planned_fft = planner.plan_fft_forward(FFT_SIZE);
@@ -112,7 +113,7 @@ impl BufferZone {
             tokio::select! {
                 Some(message) = self.rx.recv() => {
                     match message {
-                        BufferZoneCmd::Audio { audio, aux_inputs, chain_id } => {
+                        BGCmd::Audio { audio, aux_inputs, chain_id } => {
                             self.handle_audio(&audio, &aux_inputs, chain_id);
                         }
                     }
@@ -185,7 +186,7 @@ impl BufferZone {
     }
 }
 
-impl Drop for BufferZone {
+impl Drop for BGProcessor {
     fn drop(&mut self) {
         nih_log!("buffer zone dropped");
     }

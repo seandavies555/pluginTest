@@ -1,3 +1,47 @@
+// # Proposed Improvements for FilterZone
+//
+// ## Current Issues:
+// 1. **Incomplete Genetic Algorithm**: The `next_generation()` method calculates scores but doesn't
+//    use them for selection - it just creates random chains. Need to implement actual evolution
+//    logic.
+//
+// 2. **Magic Constants**: CHAINS_PER_GENERATION, FILTERS_PER_CHAIN, SCORES_NEEDED should be
+//    configurable or at least justified with comments explaining the values.
+//
+// 3. **Poor Naming**: `reset_stuff()` is vague. Should be `reset_generation_state()` or similar.
+//
+// 4. **Duplicate Code**: Chain creation logic is duplicated in `new()` and `next_generation()`.
+//    Extract into `create_random_chain()` helper method.
+//
+// 5. **Missing Selection Strategy**: Need to implement:
+//    - Fitness-based selection (keep top N% of chains)
+//    - Crossover (combine filters from parent chains)
+//    - Mutation (modify existing filter parameters)
+//
+// 6. **Inefficient Data Structures**: Using HashMap for chain_pool but also maintaining separate
+//    current_population_ids Vec. Consider using a single structure or enum to track generation
+//    state.
+//
+// 7. **No Error Handling**: Channel sends with `let _ =` ignore errors. Should log failures or
+//    propagate errors appropriately.
+//
+// 8. **Misplaced Comments**: Lines 150-155 should be module-level docs, not trailing comments.
+//
+// 9. **Missing Documentation**: Public methods lack doc comments explaining:
+//    - What scores represent
+//    - When/how often to call methods
+//    - Thread safety guarantees
+//
+// 10. **Unclear State Management**: The relationship between current_chain, current_chain_index,
+//     and the chain_pool is hard to follow. Consider a state machine or clearer phase enum.
+//
+// ## Suggested Refactoring:
+// - Add `GenerationPhase` enum to track state (Evaluating, Evolving, etc.)
+// - Extract genetic algorithm operations into separate methods
+// - Add comprehensive doc comments
+// - Implement proper fitness-based selection and crossover
+// - Add logging/metrics for evolution progress
+
 use std::collections::HashMap;
 
 use rust_dsp::filter::Filter;
@@ -6,8 +50,8 @@ use tokio::sync;
 use uuid::Uuid;
 
 use super::chain::FilterChain;
-use crate::audio_processor::AudioProcessorCmd;
-use crate::editor::UiCmd;
+use crate::rt_thread::AudioProcessorCmd;
+use crate::ui_thread::UiCmd;
 
 pub const CHAINS_PER_GENERATION: usize = 10;
 

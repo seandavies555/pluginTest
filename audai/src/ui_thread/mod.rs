@@ -19,7 +19,7 @@ enum Action {
 }
 
 #[derive(Clone)]
-pub struct Data {
+pub(crate) struct Data {
     pub(crate) ui_receiver: Arc<Mutex<Option<sync::mpsc::UnboundedReceiver<UiCmd>>>>,
     pub(crate) diff: Arc<AtomicF32>,
 }
@@ -30,7 +30,7 @@ pub(crate) enum UiCmd {
 }
 
 pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Editor> {
-    let editor = WebViewEditor::new(HTMLSource::String(include_str!("gui.html")), (800, 600))
+    let editor = WebViewEditor::new(HTMLSource::String(include_str!("../gui.html")), (800, 600))
         .with_background_color((150, 150, 150, 255))
         .with_developer_mode(true)
         .with_keyboard_handler(move |event| {

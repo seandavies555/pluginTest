@@ -3,7 +3,7 @@ use rust_dsp::filter::Filter;
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone)]
-pub struct FilterChain {
+pub(crate) struct FilterChain {
     #[allow(dead_code)]
     pub id: Uuid,
 

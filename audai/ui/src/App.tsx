@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { StfGraph } from './components/StfGraph';
+import { StfGraph } from './components/StfGraph/StfGraph';
+import { FilterInfo } from './components/FilterInfo/FilterInfo';
+import styles from './App.module.css';
 
 import {
   PluginMessage,
@@ -7,15 +9,22 @@ import {
   SetSizeMessage,
   StfDataMessage,
   BypassStateMessage,
+  PauseStateMessage,
+  BestChainMessage,
   SetSizeAction,
   SetBypassAction,
+  SetPauseAction,
   sendToPlugin,
+  FilterInfo as FilterInfoType,
 } from './types';
 
 const App: React.FC = () => {
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [stfData, setStfData] = useState<[number, number][]>([]);
+  const [chainData, setChainData] = useState<[number, number][]>([]);
+  const [filters, setFilters] = useState<FilterInfoType[]>([]);
   const [bypassed, setBypassed] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [resizeStart, setResizeStart] = useState({
     x: 0,
@@ -47,6 +56,17 @@ const App: React.FC = () => {
       case 'bypass_state': {
         const bypassMsg = msg as BypassStateMessage;
         setBypassed(bypassMsg.bypassed);
+        break;
+      }
+      case 'pause_state': {
+        const pauseMsg = msg as PauseStateMessage;
+        setPaused(pauseMsg.paused);
+        break;
+      }
+      case 'best_chain': {
+        const chainMsg = msg as BestChainMessage;
+        setChainData(chainMsg.points || []);
+        setFilters(chainMsg.filters || []);
         break;
       }
     }
@@ -114,89 +134,52 @@ const App: React.FC = () => {
     } as SetBypassAction);
   }, [bypassed]);
 
+  const togglePause = useCallback(() => {
+    const newPauseState = !paused;
+    setPaused(newPauseState);
+    sendToPlugin({
+      type: 'SetPause',
+      paused: newPauseState,
+    } as SetPauseAction);
+  }, [paused]);
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100vh',
-        padding: '10px',
-        position: 'relative',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-start',
-          padding: '10px',
-          gap: '10px',
-        }}
-      >
-        <button
-          onClick={toggleBypass}
-          style={{
-            padding: '8px 16px',
-            fontSize: '14px',
-            fontWeight: 'bold',
-            borderRadius: '4px',
-            border: 'none',
-            cursor: 'pointer',
-            backgroundColor: bypassed ? '#ff4444' : '#44ff44',
-            color: '#000',
-            transition: 'background-color 0.2s',
-          }}
-        >
-          {bypassed ? 'BYPASSED' : 'ACTIVE'}
-        </button>
+    <div className={styles.container}>
+      <div className={styles.controlsBar}>
+        <div className={styles.buttonGroup}>
+          <button
+            onClick={toggleBypass}
+            className={`${styles.controlButton} ${
+              bypassed ? styles.controlButtonActive : ''
+            }`}
+          >
+            Bypass
+          </button>
+
+          <button
+            onClick={togglePause}
+            className={`${styles.controlButton} ${
+              paused ? styles.controlButtonActive : ''
+            }`}
+          >
+            Pause Evolution
+          </button>
+        </div>
+
+        <FilterInfo filters={filters} />
       </div>
 
-      <div
-        style={{
-          flex: 1,
-          position: 'relative',
-          background: '#1a1a1a',
-          borderRadius: '5px',
-          border: '1px solid #444',
-          overflow: 'hidden',
-        }}
-      >
+      <div className={styles.graphContainer}>
         <StfGraph
           data={stfData}
+          chainData={chainData}
           width={size.width}
           height={size.height - 100} // Account for controls height
         />
-
-        <div
-          style={{
-            position: 'absolute',
-            top: '10px',
-            right: '10px',
-            background: 'rgba(0, 0, 0, 0.7)',
-            color: '#fff',
-            padding: '5px 10px',
-            borderRadius: '3px',
-            fontSize: '12px',
-          }}
-        >
-          {stfData.length > 0
-            ? `STF Data: ${stfData.length} points`
-            : 'Waiting for STF data...'}
-        </div>
       </div>
 
       {/* Corner resize handle */}
-      <div
-        onMouseDown={handleCornerResize}
-        style={{
-          position: 'absolute',
-          zIndex: 2,
-          bottom: 0,
-          right: 0,
-          width: '2rem',
-          height: '2rem',
-          cursor: 'nwse-resize',
-        }}
-      >
+      <div onMouseDown={handleCornerResize} className={styles.resizeHandle}>
         <svg viewBox="0 0 10 10" width="10" height="10">
           <path d="M 10 0 L 10 10 L 0 10 Z" fill="#ccc" />
         </svg>

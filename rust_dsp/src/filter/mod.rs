@@ -1,15 +1,16 @@
 use filter_design::{FilterDesign, FilterType};
+use serde::{Deserialize, Serialize};
 pub mod filter_design;
 #[cfg(test)]
 mod tests;
-#[derive(Debug, Clone)]
-pub struct Filter {
-    design: FilterDesign,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FilterWithTaps {
+    pub design: FilterDesign,
 
-    channel_taps: Vec<FilterTaps>,
+    pub channel_taps: Vec<FilterTaps>,
 }
 
-impl Filter {
+impl FilterWithTaps {
     pub fn new(
         q: f32,
         freq: f32,
@@ -50,15 +51,7 @@ impl Filter {
             self.channel_taps.get_mut(channel).unwrap()
         };
 
-        let y0 = self.design.b0 * sample + self.design.b1 * taps.x1 + self.design.b2 * taps.x2
-            - self.design.a1 * taps.y1
-            - self.design.a2 * taps.y2;
-        taps.x2 = taps.x1;
-        taps.x1 = sample;
-
-        taps.y2 = taps.y1;
-        taps.y1 = y0;
-        y0
+        taps.supply_sample_with_design(sample, &self.design)
     }
 
     pub fn design(&self) -> &FilterDesign {
@@ -69,9 +62,17 @@ impl Filter {
     pub fn get_response_at_f(&self, freq: f32) -> f32 {
         self.design.get_response_at_f(freq)
     }
+
+    pub fn replace_coeffs(&mut self, filter_design: FilterDesign) {
+        self.design = filter_design;
+    }
+
+    pub fn replace_taps(&mut self, filter_taps: Vec<FilterTaps>) {
+        self.channel_taps = filter_taps;
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct FilterTaps {
     x1: f32,
     x2: f32,
@@ -88,5 +89,17 @@ impl Default for FilterTaps {
 impl FilterTaps {
     pub fn new() -> Self {
         Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
+    }
+
+    pub fn supply_sample_with_design(&mut self, sample: f32, design: &FilterDesign) -> f32 {
+        let y0 = design.b0 * sample + design.b1 * self.x1 + design.b2 * self.x2
+            - design.a1 * self.y1
+            - design.a2 * self.y2;
+        self.x2 = self.x1;
+        self.x1 = sample;
+
+        self.y2 = self.y1;
+        self.y1 = y0;
+        y0
     }
 }

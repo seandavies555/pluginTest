@@ -1,0 +1,58 @@
+.container {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  overflow: auto hidden;
+}
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  color: #666;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 11px;
+  color: #fff;
+}
+
+.headerCell {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid #f00;
+  color: #f00;
+  font-weight: bold;
+}
+
+.headerCellEmpty {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid #f00;
+  color: #f00;
+  font-weight: bold;
+}
+
+.filterHeader {
+  padding: 4px 8px;
+  text-align: center;
+  border-bottom: 1px solid #f00;
+  color: #f88;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.rowLabel {
+  padding: 4px 8px;
+  color: #aaa;
+  font-weight: bold;
+}
+
+.dataCell {
+  padding: 4px 8px;
+  text-align: center;
+  color: #ddd;
+}

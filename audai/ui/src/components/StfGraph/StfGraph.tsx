@@ -1,12 +1,34 @@
 import React, { useEffect, useRef, useCallback } from 'react';
+import styles from './StfGraph.module.css';
 
 interface StfGraphProps {
   data: [number, number][];
+  chainData?: [number, number][];
   width: number;
   height: number;
 }
 
-export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
+const StfGraphLegend: React.FC = () => {
+  return (
+    <div className={styles.legend}>
+      <div className={styles.legendItem}>
+        <div className={styles.legendColorGreen} />
+        <span>Current Filters</span>
+      </div>
+      <div className={styles.legendItem}>
+        <div className={styles.legendColorRed} />
+        <span>Best Tested Filters</span>
+      </div>
+    </div>
+  );
+};
+
+export const StfGraph: React.FC<StfGraphProps> = ({
+  data,
+  chainData,
+  width,
+  height,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const freqToX = useCallback((freq: number, canvasWidth: number): number => {
@@ -110,7 +132,39 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
     // Draw grid
     drawGrid(ctx, canvas.width, canvas.height);
 
-    // Draw STF data
+    // Draw best chain data (in red, behind STF)
+    if (chainData && chainData.length > 0) {
+      ctx.strokeStyle = '#ff0000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      let firstPoint = true;
+      chainData.forEach(([freq, value]) => {
+        const x = freqToX(freq, canvas.width);
+        const y = dbToY(value, canvas.height);
+
+        if (firstPoint) {
+          ctx.moveTo(x, y);
+          firstPoint = false;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+
+      ctx.stroke();
+
+      // Draw points for chain
+      ctx.fillStyle = '#ff0000';
+      chainData.forEach(([freq, value]) => {
+        const x = freqToX(freq, canvas.width);
+        const y = dbToY(value, canvas.height);
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, 2 * Math.PI);
+        ctx.fill();
+      });
+    }
+
+    // Draw STF data (on top)
     if (data.length > 0) {
       ctx.strokeStyle = '#00ff88';
       ctx.lineWidth = 2;
@@ -141,7 +195,7 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
         ctx.fill();
       });
     }
-  }, [data, freqToX, dbToY, drawGrid]);
+  }, [data, chainData, freqToX, dbToY, drawGrid]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -153,13 +207,11 @@ export const StfGraph: React.FC<StfGraphProps> = ({ data, width, height }) => {
   }, [width, height, drawGraph]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      style={{
-        width: '100%',
-        height: '100%',
-        display: 'block',
-      }}
-    />
+    <div className={styles.container}>
+      <canvas ref={canvasRef} className={styles.canvas} />
+      <div className={styles.legendOverlay}>
+        <StfGraphLegend />
+      </div>
+    </div>
   );
 };

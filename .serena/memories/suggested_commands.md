@@ -17,15 +17,11 @@ cargo build_windows --workspace
 
 ## Plugin Bundling (Primary workflow)
 ```bash
-# Bundle a plugin for distribution (creates VST3)
+# Bundle the plugin for distribution (creates VST3)
 cargo xtask bundle audai [--release]
-cargo xtask bundle hot_and_humid [--release]
-
-# Bundle multiple plugins at once
-cargo xtask bundle -p audai -p hot_and_humid [--release]
 
 # Bundle universal binary (macOS only)
-cargo xtask bundle-universal <package> [--release]
+cargo xtask bundle-universal audai [--release]
 ```
 
 ## Code Quality & Maintenance
@@ -41,6 +37,9 @@ cargo format
 
 # Run tests
 cargo test --workspace
+
+# Test specific package
+cargo test -p rust_dsp
 ```
 
 ## Security & Dependencies
@@ -54,10 +53,22 @@ cargo audit
 ```
 
 ## Plugin Development Workflow
-1. Edit plugin code in `audai/` or `hot_and_humid/`
+1. Edit plugin code in `audai/`
 2. Edit shared DSP code in `rust_dsp/`
 3. Test compilation: `cargo check --workspace`
 4. Run linter: `cargo lint`
 5. Format code: `cargo format` 
-6. Bundle plugin: `cargo xtask bundle <plugin_name> --release`
+6. Bundle plugin: `cargo xtask bundle audai --release`
 7. Test plugin in DAW
+
+## Package-specific Commands
+```bash
+# Build individual packages
+cargo build -p audai
+cargo build -p rust_dsp
+cargo build -p xtask
+
+# Test individual packages
+cargo test -p rust_dsp
+cargo test -p audai
+```

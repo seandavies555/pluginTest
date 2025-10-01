@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
-use rust_dsp::filter::Filter;
+use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
 use uuid::Uuid;
 
@@ -12,13 +12,13 @@ use super::chain::FilterChain;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
-pub const CHAINS_PER_GENERATION: usize = 10;
+pub const CHAINS_PER_GENERATION: usize = 5;
 
 pub const FILTERS_PER_CHAIN: usize = 5;
 
 pub const SCORES_NEEDED: usize = 10;
 
-const SCORE_THRESHOLD: f32 = 0.001;
+const SCORE_THRESHOLD: f32 = 0.01;
 
 const PROMOTION_PERCENTAGE: f32 = 0.3;
 
@@ -27,7 +27,6 @@ const RANDOM_PERCENTAGE: f32 = 0.1;
 const MAX_ATTEMPTS: usize = 1000;
 
 pub struct FilterZone {
-    filter_pool: HashMap<Uuid, FilterDesign>,
     chain_pool: IndexMap<Uuid, FilterChain>,
     current_population_scores: HashMap<Uuid, Vec<f32>>,
     fs: f32,
@@ -44,8 +43,7 @@ impl FilterZone {
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
     ) -> Self {
-        Self {
-            filter_pool: Default::default(),
+        let mut zone = Self {
             chain_pool: Default::default(),
             current_chain: None,
             current_population_scores: Default::default(),
@@ -53,30 +51,32 @@ impl FilterZone {
             channels,
             audio_processor_tx,
             ui_tx,
-        }
+        };
+
+        zone.populate_reset_filters();
+
+        let (_, first_chain) = zone.chain_pool.get_index(0).unwrap();
+
+        zone.set_new_chain(&first_chain.clone());
+
+        zone
     }
 
     pub(crate) fn populate_reset_filters(&mut self) {
         self.chain_pool = Default::default();
-        self.filter_pool = Default::default();
 
         self.current_population_scores = Default::default();
         for _ in 0..CHAINS_PER_GENERATION {
             let mut chain_filters = Vec::new();
             for _ in 0..FILTERS_PER_CHAIN {
                 let design = FilterDesign::new_random(self.fs);
-                self.filter_pool.insert(design.id, design);
 
-                chain_filters.push(Filter::new_from_existing_design(design, self.channels));
+                chain_filters.push(FilterWithTaps::new_from_existing_design(design, self.channels));
             }
             let chain = FilterChain::new_from_filters(chain_filters);
 
             self.chain_pool.insert(chain.id, chain);
         }
-
-        let (_, first_chain) = self.chain_pool.get_index(0).unwrap();
-
-        self.set_new_chain(&first_chain.clone());
     }
 
     pub(crate) fn supply_filter_score(
@@ -139,6 +139,10 @@ impl FilterZone {
 
         nih_log!("scores are {sorted_chains:?}");
 
+        if let Some(best_chain) = self.chain_pool.get(&sorted_chains.first().unwrap().0) {
+            let _ = self.ui_tx.send(UiCmd::NewBestChain { chain: best_chain.clone() });
+        }
+
         let num_promoted = (CHAINS_PER_GENERATION as f32 * PROMOTION_PERCENTAGE).round() as usize;
         let promoted_ids: Vec<Uuid> =
             sorted_chains.iter().take(num_promoted).map(|(id, _)| *id).collect();
@@ -174,8 +178,10 @@ impl FilterZone {
 
             while new_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
                 if let Some(filter_design) = filter_pool.choose(&mut rng) {
-                    new_filters
-                        .push(Filter::new_from_existing_design(*filter_design, self.channels));
+                    new_filters.push(FilterWithTaps::new_from_existing_design(
+                        *filter_design,
+                        self.channels,
+                    ));
                 }
                 attempts += 1;
 
@@ -199,7 +205,7 @@ impl FilterZone {
                 .iter()
                 .map(|filter| {
                     let mutated_design = filter.design().create_mutation();
-                    Filter::new_from_existing_design(mutated_design, self.channels)
+                    FilterWithTaps::new_from_existing_design(mutated_design, self.channels)
                 })
                 .collect();
 

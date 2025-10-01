@@ -1,9 +1,10 @@
 use std::f32;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
 use nih_plug::prelude::*;
 
+use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
 use crate::bg_thread::{BGCmd, BGProcessor};
 use crate::ui_thread::UiCmd;
@@ -25,12 +26,11 @@ pub struct RTProcessor {
 }
 
 impl RTProcessor {
-    /// Create a new `AudioProcessor`.
     pub fn new(
         audio_io_layout: AudioIOLayout,
         buffer_config: BufferConfig,
-
         ui_tx: mpsc::Sender<UiCmd>,
+        params: Arc<AudaiParams>,
     ) -> Self {
         nih_log!("new audio processor created");
         let no_of_aux = match audio_io_layout.aux_input_ports.first() {
@@ -48,6 +48,7 @@ impl RTProcessor {
                 buffer_zone_rx,
                 audio_processor_tx,
                 ui_tx,
+                params,
             );
             buffer_zone.main();
         });
@@ -68,10 +69,21 @@ impl RTProcessor {
         while let Ok(cmd) = self.rx.try_recv() {
             match cmd {
                 AudioProcessorCmd::NewChain(filter_chain) => {
-                    self.current_chain = Some(filter_chain);
+                    self.handle_new_chain(filter_chain);
                 }
             }
         }
+    }
+
+    pub(crate) fn handle_new_chain(&mut self, mut new_chain: FilterChain) {
+        if let Some(old_chain) = self.current_chain.as_mut() {
+            for (i, old_filter) in old_chain.filters.iter().enumerate() {
+                if let Some(new_filter) = new_chain.filters.get_mut(i) {
+                    new_filter.replace_taps(old_filter.channel_taps.clone());
+                }
+            }
+        }
+        self.current_chain = Some(new_chain);
     }
 
     pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {

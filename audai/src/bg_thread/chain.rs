@@ -1,16 +1,17 @@
 use rust_dsp::FreqValue;
-use rust_dsp::filter::Filter;
+use rust_dsp::filter::FilterWithTaps;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(crate) struct FilterChain {
     pub id: Uuid,
 
-    pub filters: Vec<Filter>,
+    pub filters: Vec<FilterWithTaps>,
 }
 
 impl FilterChain {
-    pub fn new_from_filters(filters: Vec<Filter>) -> Self {
+    pub fn new_from_filters(filters: Vec<FilterWithTaps>) -> Self {
         Self { id: Uuid::new_v4(), filters }
     }
 

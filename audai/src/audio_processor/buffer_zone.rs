@@ -1,5 +1,5 @@
 use std::f32;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::time::Duration;
 
 use circular_buffer::{CircularBuffer, Iter};
@@ -11,15 +11,20 @@ use rust_dsp::FreqValue;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::Receiver;
-use tokio::time;
+use tokio::{sync, time};
+use uuid::Uuid;
 
-use super::{AudioProcessorCmd, TWO_PI};
+use super::TWO_PI;
+use crate::audio_processor::AudioProcessorCmd;
 use crate::audio_processor::filter_zone::FilterZone;
+use crate::editor::UiCmd;
 pub const SAMPLE_RATE: usize = 48000;
 pub const RECORDING_LENGTH: usize = 5;
 
 pub const FFT_SIZE: usize = 16384;
 pub const BUFFER_SIZE: usize = RECORDING_LENGTH * SAMPLE_RATE;
+
+pub const RATIO_FOR_OVERLAP: f32 = 1.25;
 
 pub struct BufferZone {
     /// Contains the audio from the microphones.
@@ -36,31 +41,29 @@ pub struct BufferZone {
 
     rx: Receiver<BufferZoneCmd>,
 
-    audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
-
     samples_since_calc: usize,
 
-    counter: usize,
+    filter_zone: FilterZone,
 
-    filte_zone: FilterZone,
+    ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
 
-    triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
+    #[allow(dead_code)]
+    audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
 }
 
 #[derive(Debug)]
 pub(crate) enum BufferZoneCmd {
-    Audio { audio: Vec<Vec<f32>>, aux_inputs: Vec<Vec<f32>> },
+    Audio { audio: Vec<Vec<f32>>, aux_inputs: Vec<Vec<f32>>, chain_id: Uuid },
 }
 
 pub(crate) fn start_tokio(
     no_aux_buffers: usize,
     fs: f32,
     rx: Receiver<BufferZoneCmd>,
-    audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
-    triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
+    audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
+    ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
 ) {
-    let mut buffer_zone =
-        BufferZone::new(no_aux_buffers, fs, rx, audio_processor_tx, triple_buffer_input);
+    let mut buffer_zone = BufferZone::new(no_aux_buffers, fs, rx, audio_processor_tx, ui_tx);
     let rt = Runtime::new().unwrap();
     rt.block_on(buffer_zone.main());
 }
@@ -70,8 +73,8 @@ impl BufferZone {
         no_aux_buffers: usize,
         fs: f32,
         rx: Receiver<BufferZoneCmd>,
-        audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
-        triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
+        audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
+        ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
@@ -96,11 +99,11 @@ impl BufferZone {
             planned_fft,
             fs,
             rx,
-            audio_processor_tx,
+            ui_tx: ui_tx.clone(),
+            audio_processor_tx: audio_processor_tx.clone(),
             samples_since_calc: 0,
-            counter: 0,
-            filte_zone: FilterZone::new(fs, 2),
-            triple_buffer_input,
+
+            filter_zone: FilterZone::new(fs, 2, audio_processor_tx, ui_tx),
         }
     }
 
@@ -109,8 +112,8 @@ impl BufferZone {
             tokio::select! {
                 Some(message) = self.rx.recv() => {
                     match message {
-                        BufferZoneCmd::Audio { audio, aux_inputs } => {
-                            self.handle_audio(&audio, &aux_inputs);
+                        BufferZoneCmd::Audio { audio, aux_inputs, chain_id } => {
+                            self.handle_audio(&audio, &aux_inputs, chain_id);
                         }
                     }
                 }
@@ -119,13 +122,7 @@ impl BufferZone {
         }
     }
 
-    pub fn handle_audio(&mut self, audio: &[Vec<f32>], aux_inputs: &[Vec<f32>]) {
-        self.counter += 1;
-
-        if self.counter.is_multiple_of(16) {
-            nih_log!("audio 2 handling {} {}", audio.len(), aux_inputs.len());
-        }
-
+    pub fn handle_audio(&mut self, audio: &[Vec<f32>], aux_inputs: &[Vec<f32>], chain_id: Uuid) {
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(aux_channel);
@@ -135,10 +132,17 @@ impl BufferZone {
         let mono_audio = convert_to_mono(audio);
 
         self.ref_audio_mono_buffer.extend(mono_audio.iter());
-        self.samples_since_calc += mono_audio.len();
-        if self.samples_since_calc >= FFT_SIZE {
-            self.compare_aux_with_audio();
-            self.samples_since_calc = 0;
+
+        if let Some(current_chain) = &self.filter_zone.current_chain
+            && current_chain.id == chain_id
+        {
+            self.samples_since_calc += mono_audio.len();
+            if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
+                self.compare_aux_with_audio();
+                self.samples_since_calc = 0;
+            }
+        } else {
+            nih_log!("current chain id does not match audio chain id");
         }
     }
 
@@ -175,11 +179,9 @@ impl BufferZone {
 
         let average_score = total_score / aux_spectrums.len() as f32;
 
-        if let Some(stf) = self.filte_zone.supply_filter_score(average_score) {
-            self.triple_buffer_input.write(stf);
-        }
+        self.filter_zone.supply_filter_score(average_score);
 
-        let _ = self.audio_processor_tx.send(AudioProcessorCmd::AudioDiffResult(average_score));
+        let _ = self.ui_tx.send(UiCmd::NewDiff { data: average_score });
     }
 }
 

@@ -1,17 +1,14 @@
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use atomic_float::AtomicF32;
 use audio_processor::AudioProcessor;
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
-use rust_dsp::FreqValue;
-use triple_buffer::TripleBuffer;
+use tokio::sync;
 
 mod audio_processor;
 mod editor;
 
-use crate::editor::Data;
+use crate::editor::{Data, UiCmd};
 
 #[derive(Params)]
 pub struct AudaiParams {
@@ -35,8 +32,7 @@ pub struct Audai {
 
     diff: Arc<AtomicF32>,
 
-    // triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
-    triple_buffer_output: Arc<Mutex<Option<triple_buffer::Output<Vec<FreqValue>>>>>,
+    ui_rx: Arc<Mutex<Option<sync::mpsc::UnboundedReceiver<UiCmd>>>>,
 }
 
 impl Default for Audai {
@@ -44,10 +40,8 @@ impl Default for Audai {
         Self {
             params: Arc::new(AudaiParams::default()),
             audio_processor: None,
-
+            ui_rx: Arc::new(Mutex::new(None)),
             diff: Arc::new(AtomicF32::new(0.0)),
-            // triple_buffer_input,
-            triple_buffer_output: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -91,13 +85,11 @@ impl Plugin for Audai {
     ) -> bool {
         nih_log!("initialise called");
 
-        let (triple_buffer_input, triple_buffer_output) =
-            TripleBuffer::new(&Vec::with_capacity(4000)).split();
-        self.audio_processor =
-            Some(AudioProcessor::new(*audio_io_layout, *buffer_config, triple_buffer_input));
+        let (ui_tx, ui_rx) = sync::mpsc::unbounded_channel();
+        self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config, ui_tx));
 
-        if let Ok(mut guard) = self.triple_buffer_output.lock() {
-            *guard = Some(triple_buffer_output);
+        if let Ok(mut guard) = self.ui_rx.lock() {
+            *guard = Some(ui_rx);
         } else {
             nih_log!("failed to get guard on triple buffer output");
         }
@@ -113,17 +105,16 @@ impl Plugin for Audai {
     ) -> ProcessStatus {
         if !self.params.bypass.value()
             && let Some(ref mut processor) = self.audio_processor
-            && let Some(diff) = processor.supply_audio(buffer, aux)
         {
-            self.diff.store(diff, Ordering::Relaxed);
+            processor.supply_audio(buffer, aux);
         }
 
         ProcessStatus::Normal
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        let data = Data { spectrum: self.triple_buffer_output.clone() };
-        // crate::editor::create(data, self.params.editor_state.clone())
+        let data = Data { ui_receiver: self.ui_rx.clone(), diff: self.diff.clone() };
+
         Some(editor::create_editor(data, self.params.clone()))
     }
 }

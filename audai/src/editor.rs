@@ -6,6 +6,7 @@ use nih_plug_webview::*;
 use rust_dsp::FreqValue;
 use serde::Deserialize;
 use serde_json::json;
+use tokio::sync;
 
 use crate::AudaiParams;
 
@@ -19,7 +20,13 @@ enum Action {
 
 #[derive(Clone)]
 pub struct Data {
-    pub(crate) spectrum: Arc<Mutex<Option<triple_buffer::Output<Vec<FreqValue>>>>>,
+    pub(crate) ui_receiver: Arc<Mutex<Option<sync::mpsc::UnboundedReceiver<UiCmd>>>>,
+    pub(crate) diff: Arc<AtomicF32>,
+}
+
+pub(crate) enum UiCmd {
+    NewStf { data: Vec<FreqValue> },
+    NewDiff { data: f32 },
 }
 
 pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Editor> {
@@ -75,19 +82,29 @@ fn event_loop(
         }
     }
 
-    // Send STF data to the web view
-    if let Ok(mut triple_buffer_output) = editor_data.spectrum.try_lock()
-        && let Some(ref mut triple_buffer_output) = *triple_buffer_output
+    if let Ok(mut receiver_lock) = editor_data.ui_receiver.try_lock()
+        && let Some(ref mut receiver) = *receiver_lock
     {
-        let stf_data = triple_buffer_output.read();
-        if !stf_data.is_empty() {
-            let stf_points: Vec<(f32, f32)> =
-                stf_data.iter().map(|fv| (fv.freq, fv.value)).collect();
+        let mut new_stf = None;
+        let mut new_diff = None;
+        while let Ok(thing) = receiver.try_recv() {
+            match thing {
+                UiCmd::NewStf { data } => new_stf = Some(data),
+                UiCmd::NewDiff { data } => new_diff = Some(data),
+            }
+        }
+
+        if let Some(stf) = new_stf {
+            let stf_points: Vec<(f32, f32)> = stf.iter().map(|fv| (fv.freq, fv.value)).collect();
 
             ctx.send_json(&json!({
                 "type": "stf_data",
                 "points": stf_points
             }));
+        }
+
+        if let Some(data) = new_diff {
+            editor_data.diff.store(data, Ordering::Relaxed);
         }
     }
 }

@@ -65,12 +65,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "62af46d040ba9df09edc6528dae9d8e49f5f3e82f55b7d2ec31a733c38dbc49d"
 
 [[package]]
-name = "atomic_float"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "628d228f918ac3b82fe590352cc719d30664a0c13ca3a60266fe02c7132d480a"
-
-[[package]]
 name = "atomic_refcell"
 version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -91,7 +85,6 @@ dependencies = [
 name = "audai"
 version = "0.1.0"
 dependencies = [
- "atomic_float 1.1.0",
  "baseview",
  "circular-buffer",
  "crossbeam",
@@ -103,7 +96,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "triple_buffer",
  "uuid 1.18.1",
 ]
 
@@ -195,12 +187,6 @@ name = "bytes"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d71b6127be86fdcfddb610f7182ac57211d4b18a3e9c82eb2d17662f2227ad6a"
-
-[[package]]
-name = "cache-padded"
-version = "1.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "981520c98f422fcc584dc1a95c334e6953900b9106bc47a9839b81790009eb21"
 
 [[package]]
 name = "cairo-rs"
@@ -1533,7 +1519,7 @@ source = "git+https://github.com/robbert-vdh/nih-plug.git?rev=28b149ec4d62757d0b
 dependencies = [
  "anyhow",
  "anymap3",
- "atomic_float 0.1.0",
+ "atomic_float",
  "atomic_refcell",
  "backtrace",
  "bitflags 1.3.2",
@@ -2783,15 +2769,6 @@ checksum = "1ad61aed86bc3faea4300c7aee358b4c6d0c8d6ccc36524c96e4c92ccf26e77e"
 dependencies = [
  "num-integer",
  "strength_reduce",
-]
-
-[[package]]
-name = "triple_buffer"
-version = "6.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88de9e10c067f441831d00cca341cf66fc69227ac6962292f944382dd61dacb9"
-dependencies = [
- "cache-padded",
 ]
 
 [[package]]

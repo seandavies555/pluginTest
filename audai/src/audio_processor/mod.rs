@@ -1,13 +1,13 @@
 use std::f32;
-use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use buffer_zone::BufferZoneCmd;
 use nih_plug::prelude::*;
-use rust_dsp::FreqValue;
+use tokio::sync;
 
 use crate::audio_processor::buffer_zone::start_tokio;
 use crate::audio_processor::chain::FilterChain;
+use crate::editor::UiCmd;
 
 pub mod buffer_zone;
 pub mod chain;
@@ -15,18 +15,18 @@ pub mod filter_zone;
 
 const TWO_PI: f32 = f32::consts::PI * 2.0;
 
+pub(crate) enum AudioProcessorCmd {
+    NewChain(FilterChain),
+}
+
 pub struct AudioProcessor {
     buffer_zone_tx: tokio::sync::mpsc::Sender<BufferZoneCmd>,
 
-    rx: mpsc::Receiver<AudioProcessorCmd>,
-
     _handle: JoinHandle<()>,
 
-    current_chain: Option<FilterChain>,
-}
+    rx: sync::mpsc::UnboundedReceiver<AudioProcessorCmd>,
 
-pub(crate) enum AudioProcessorCmd {
-    AudioDiffResult(f32),
+    current_chain: Option<FilterChain>,
 }
 
 impl AudioProcessor {
@@ -34,7 +34,8 @@ impl AudioProcessor {
     pub fn new(
         audio_io_layout: AudioIOLayout,
         buffer_config: BufferConfig,
-        triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
+
+        ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
     ) -> Self {
         nih_log!("new audio processor created");
         let no_of_aux = match audio_io_layout.aux_input_ports.first() {
@@ -43,7 +44,7 @@ impl AudioProcessor {
         };
 
         let (buffer_zone_tx, buffer_zone_rx) = tokio::sync::mpsc::channel(128);
-        let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
+        let (audio_processor_tx, audio_processor_rx) = sync::mpsc::unbounded_channel();
 
         let handle = std::thread::spawn(move || {
             start_tokio(
@@ -51,36 +52,31 @@ impl AudioProcessor {
                 buffer_config.sample_rate,
                 buffer_zone_rx,
                 audio_processor_tx,
-                triple_buffer_input,
+                ui_tx,
             );
         });
 
-        Self { buffer_zone_tx, rx: audio_processor_rx, _handle: handle, current_chain: None }
+        Self { buffer_zone_tx, _handle: handle, rx: audio_processor_rx, current_chain: None }
     }
 
     /// Supply audio to the audio processor.
-    pub fn supply_audio(
-        &mut self,
-        audio: &mut Buffer,
-        aux_inputs: &mut AuxiliaryBuffers,
-    ) -> Option<f32> {
+    pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         if self._handle.is_finished() {
             nih_log!("other thread has stopped");
         }
 
-        self.send_audio_to_other(audio, aux_inputs);
-
         self.apply_current_filters_to_audio(audio);
 
-        let mut new_diff = None;
+        self.send_audio_to_other(audio, aux_inputs);
 
-        while let Ok(cmd) = self.rx.try_recv() {
-            match cmd {
-                AudioProcessorCmd::AudioDiffResult(result) => new_diff = Some(result),
+        while let Ok(thing) = self.rx.try_recv() {
+            match thing {
+                AudioProcessorCmd::NewChain(filter_chain) => {
+                    nih_log!("setting current chain with id {}", filter_chain.id);
+                    self.current_chain = Some(filter_chain);
+                }
             }
         }
-
-        new_diff
     }
 
     pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
@@ -106,10 +102,16 @@ impl AudioProcessor {
             }
         }
 
-        if let Err(e) =
-            self.buffer_zone_tx.try_send(BufferZoneCmd::Audio { audio: channels, aux_inputs: auxs })
-        {
-            nih_error!("error sending audio to buffer zone  {:?}", e);
+        if let Some(chain) = &self.current_chain {
+            if let Err(e) = self.buffer_zone_tx.try_send(BufferZoneCmd::Audio {
+                audio: channels,
+                aux_inputs: auxs,
+                chain_id: chain.id,
+            }) {
+                nih_error!("error sending audio to buffer zone  {:?}", e);
+            }
+        } else {
+            nih_log!("not sending audio as no current chain");
         }
     }
 }

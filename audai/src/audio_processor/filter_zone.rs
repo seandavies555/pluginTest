@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
-use rust_dsp::FreqValue;
 use rust_dsp::filter::Filter;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
+use tokio::sync;
 use uuid::Uuid;
 
 use super::chain::FilterChain;
+use crate::audio_processor::AudioProcessorCmd;
+use crate::editor::UiCmd;
 
 pub const CHAINS_PER_GENERATION: usize = 10;
 
@@ -24,15 +26,23 @@ pub struct FilterZone {
 
     current_population_scores: Vec<Vec<f32>>,
 
-    current_chain: Option<FilterChain>,
-
     fs: f32,
 
+    pub(crate) current_chain: Option<FilterChain>,
+
     channels: u32,
+
+    audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
+    ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
 }
 
 impl FilterZone {
-    pub fn new(fs: f32, channels: u32) -> Self {
+    pub fn new(
+        fs: f32,
+        channels: u32,
+        audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
+        ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+    ) -> Self {
         let mut filter_pool = HashMap::new();
         let mut chain_pool = HashMap::new();
         let mut current_population_ids = Vec::new();
@@ -55,7 +65,7 @@ impl FilterZone {
             current_population_scores.push(Vec::new());
         }
 
-        Self {
+        let mut value = Self {
             filter_pool,
             chain_pool,
             current_chain: None,
@@ -64,23 +74,27 @@ impl FilterZone {
             current_population_scores,
             fs,
             channels,
-        }
+            audio_processor_tx,
+            ui_tx,
+        };
+
+        value.set_chain_from_index();
+        value
     }
 
-    pub(crate) fn supply_filter_score(&mut self, score: f32) -> Option<Vec<FreqValue>> {
+    pub(crate) fn supply_filter_score(&mut self, score: f32) {
         if let Some(current_chain_scores) =
             self.current_population_scores.get_mut(self.current_chain_index)
         {
             current_chain_scores.push(score);
             if current_chain_scores.len() == SCORES_NEEDED {
                 self.current_chain_index += 1;
-                return self.set_chain_from_index();
+                self.set_chain_from_index();
             }
         }
-        None
     }
 
-    fn set_chain_from_index(&mut self) -> Option<Vec<FreqValue>> {
+    fn set_chain_from_index(&mut self) {
         if self.current_chain_index == CHAINS_PER_GENERATION {
             self.next_generation();
         }
@@ -88,11 +102,12 @@ impl FilterZone {
         if let Some(id) = self.current_population_ids.get(self.current_chain_index)
             && let Some(chain) = self.chain_pool.get(id)
         {
+            let _ = self.audio_processor_tx.send(AudioProcessorCmd::NewChain(chain.clone()));
             self.current_chain = Some(chain.clone());
-            return Some(chain.get_transfer_function(FC_MIN, FC_MAX, 20));
+            let _ = self
+                .ui_tx
+                .send(UiCmd::NewStf { data: chain.get_transfer_function(FC_MIN, FC_MAX, 20) });
         }
-
-        None
     }
 
     fn next_generation(&mut self) {

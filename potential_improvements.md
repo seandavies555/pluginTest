@@ -4,21 +4,6 @@ This document outlines potential improvements for the audio plugin workspace bas
 
 ## High Priority
 
-### 1. Remove Unused bundler.toml Entry
-**Issue**: `bundler.toml` contains an `[audai2]` section that doesn't correspond to any workspace member.
-
-**Current State**:
-```toml
-[audai2]
-name = "Audai2"
-```
-
-**Recommendation**: Remove this section or create the corresponding plugin if it's a planned feature.
-
-**Impact**: Low effort, prevents confusion and potential build issues.
-
----
-
 ### 2. Remove or Document rust_dsp main.rs
 **Issue**: The `rust_dsp` crate is a library but contains a `main.rs` file.
 

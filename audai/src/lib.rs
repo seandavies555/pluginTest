@@ -91,7 +91,7 @@ impl Plugin for Audai {
         if let Ok(mut guard) = self.ui_rx.lock() {
             *guard = Some(ui_rx);
         } else {
-            nih_log!("failed to get guard on triple buffer output");
+            nih_log!("failed to get guard on ui_rx");
         }
 
         true

@@ -1,4 +1,4 @@
-use rust_dsp::filter::Filter;
+use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::filter_design::FilterType;
 use rust_dsp::{fft_audio, generate_sine_wave_samples};
 
@@ -9,7 +9,8 @@ const TEST_GAIN: f32 = 0.0;
 const LENGTH_SECONDS: f32 = 1.0 / 25.0;
 
 pub fn main() {
-    let mut filter = Filter::new(TEST_Q, TEST_FREQ, TEST_GAIN, SAMPLE_RATE, FilterType::Bell, 1);
+    let mut filter =
+        FilterWithTaps::new(TEST_Q, TEST_FREQ, TEST_GAIN, SAMPLE_RATE, FilterType::Bell, 1);
 
     let mut values =
         generate_sine_wave_samples((LENGTH_SECONDS * SAMPLE_RATE) as usize, TEST_FREQ, SAMPLE_RATE);

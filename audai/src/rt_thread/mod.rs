@@ -68,10 +68,21 @@ impl RTProcessor {
         while let Ok(cmd) = self.rx.try_recv() {
             match cmd {
                 AudioProcessorCmd::NewChain(filter_chain) => {
-                    self.current_chain = Some(filter_chain);
+                    self.handle_new_chain(filter_chain);
                 }
             }
         }
+    }
+
+    pub(crate) fn handle_new_chain(&mut self, mut new_chain: FilterChain) {
+        if let Some(old_chain) = self.current_chain.as_mut() {
+            for (i, old_filter) in old_chain.filters.iter().enumerate() {
+                if let Some(new_filter) = new_chain.filters.get_mut(i) {
+                    new_filter.replace_taps(old_filter.channel_taps.clone());
+                }
+            }
+        }
+        self.current_chain = Some(new_chain);
     }
 
     pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {

@@ -9,7 +9,7 @@ fn get_db_from_ratio(ratio: f32) -> f32 {
 
 mod low_pass {
     use super::*;
-    use crate::filter::Filter;
+    use crate::filter::FilterWithTaps;
     #[test]
     fn no_effect_far_below_freq() {
         let sample_rate = 44100.0;
@@ -18,7 +18,7 @@ mod low_pass {
         let filter_q = 2.0;
         let sine_freq = 10.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -49,7 +49,7 @@ mod low_pass {
         let filter_q = 2.0;
         let sine_freq = 5000.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -83,7 +83,7 @@ mod high_pass {
         let filter_q = 2.0;
         let sine_freq = 10.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -113,7 +113,7 @@ mod high_pass {
         let filter_q = 2.0;
         let sine_freq = 5000.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -146,7 +146,7 @@ mod low_shelf {
         let filter_q = 2.0;
         let sine_freq = 10.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -179,7 +179,7 @@ mod low_shelf {
         let filter_q = 2.0;
         let sine_freq = 5000.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -214,7 +214,7 @@ mod high_shelf {
         let filter_q = 2.0;
         let sine_freq = 1000.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -247,7 +247,7 @@ mod high_shelf {
         let filter_q = 2.0;
         let sine_freq = 50.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -281,7 +281,7 @@ mod bell {
         let filter_freq = 1000.0;
         let filter_q = 2.0;
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -312,7 +312,7 @@ mod bell {
 
         let inputs = generate_sine_wave(1000, filter_freq, sample_rate as u32);
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,
@@ -347,7 +347,7 @@ mod bell {
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
 
-        let mut filter = Filter::new(
+        let mut filter = FilterWithTaps::new(
             filter_q,
             filter_freq,
             filter_gain,

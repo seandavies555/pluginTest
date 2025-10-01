@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
-use rust_dsp::filter::Filter;
+use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
 use uuid::Uuid;
 
@@ -18,7 +18,7 @@ pub const FILTERS_PER_CHAIN: usize = 5;
 
 pub const SCORES_NEEDED: usize = 10;
 
-const SCORE_THRESHOLD: f32 = 0.001;
+const SCORE_THRESHOLD: f32 = 0.01;
 
 const PROMOTION_PERCENTAGE: f32 = 0.3;
 
@@ -67,7 +67,7 @@ impl FilterZone {
                 let design = FilterDesign::new_random(self.fs);
                 self.filter_pool.insert(design.id, design);
 
-                chain_filters.push(Filter::new_from_existing_design(design, self.channels));
+                chain_filters.push(FilterWithTaps::new_from_existing_design(design, self.channels));
             }
             let chain = FilterChain::new_from_filters(chain_filters);
 
@@ -174,8 +174,10 @@ impl FilterZone {
 
             while new_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
                 if let Some(filter_design) = filter_pool.choose(&mut rng) {
-                    new_filters
-                        .push(Filter::new_from_existing_design(*filter_design, self.channels));
+                    new_filters.push(FilterWithTaps::new_from_existing_design(
+                        *filter_design,
+                        self.channels,
+                    ));
                 }
                 attempts += 1;
 
@@ -199,7 +201,7 @@ impl FilterZone {
                 .iter()
                 .map(|filter| {
                     let mutated_design = filter.design().create_mutation();
-                    Filter::new_from_existing_design(mutated_design, self.channels)
+                    FilterWithTaps::new_from_existing_design(mutated_design, self.channels)
                 })
                 .collect();
 

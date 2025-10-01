@@ -2,11 +2,11 @@ use rust_dsp::filter::Filter;
 use rust_dsp::filter::filter_design::FilterType;
 use rust_dsp::{fft_audio, generate_sine_wave_samples};
 
-const SAMPLE_RATE: f64 = 44100.0;
-const TEST_FREQ: f64 = 1000.0;
-const TEST_Q: f64 = 2.0;
-const TEST_GAIN: f64 = 0.0;
-const LENGTH_SECONDS: f64 = 1.0 / 25.0;
+const SAMPLE_RATE: f32 = 44100.0;
+const TEST_FREQ: f32 = 1000.0;
+const TEST_Q: f32 = 2.0;
+const TEST_GAIN: f32 = 0.0;
+const LENGTH_SECONDS: f32 = 1.0 / 25.0;
 
 pub fn main() {
     let mut filter = Filter::new(TEST_Q, TEST_FREQ, TEST_GAIN, SAMPLE_RATE, FilterType::Bell, 1);

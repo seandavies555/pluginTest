@@ -3,11 +3,11 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use buffer_zone::BufferZoneCmd;
-use filter_zone::FilterZone;
 use nih_plug::prelude::*;
 use rust_dsp::FreqValue;
 
 use crate::audio_processor::buffer_zone::start_tokio;
+use crate::audio_processor::chain::FilterChain;
 
 pub mod buffer_zone;
 pub mod chain;
@@ -22,7 +22,7 @@ pub struct AudioProcessor {
 
     _handle: JoinHandle<()>,
 
-    filter_zone: FilterZone,
+    current_chain: Option<FilterChain>,
 }
 
 pub(crate) enum AudioProcessorCmd {
@@ -31,7 +31,11 @@ pub(crate) enum AudioProcessorCmd {
 
 impl AudioProcessor {
     /// Create a new `AudioProcessor`.
-    pub fn new(audio_io_layout: AudioIOLayout, buffer_config: BufferConfig) -> Self {
+    pub fn new(
+        audio_io_layout: AudioIOLayout,
+        buffer_config: BufferConfig,
+        triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
+    ) -> Self {
         nih_log!("new audio processor created");
         let no_of_aux = match audio_io_layout.aux_input_ports.first() {
             Some(number) => number.get() as usize,
@@ -42,16 +46,16 @@ impl AudioProcessor {
         let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
 
         let handle = std::thread::spawn(move || {
-            start_tokio(no_of_aux, buffer_config.sample_rate, buffer_zone_rx, audio_processor_tx);
+            start_tokio(
+                no_of_aux,
+                buffer_config.sample_rate,
+                buffer_zone_rx,
+                audio_processor_tx,
+                triple_buffer_input,
+            );
         });
 
-        Self {
-            buffer_zone_tx,
-            rx: audio_processor_rx,
-            _handle: handle,
-            // TODO fix me, channels shouldnt need to be passed in.
-            filter_zone: FilterZone::new(buffer_config.sample_rate as f64, 2),
-        }
+        Self { buffer_zone_tx, rx: audio_processor_rx, _handle: handle, current_chain: None }
     }
 
     /// Supply audio to the audio processor.
@@ -59,52 +63,51 @@ impl AudioProcessor {
         &mut self,
         audio: &mut Buffer,
         aux_inputs: &mut AuxiliaryBuffers,
-    ) -> (Option<f32>, Option<Vec<FreqValue>>) {
+    ) -> Option<f32> {
         if self._handle.is_finished() {
             nih_log!("other thread has stopped");
         }
 
         self.send_audio_to_other(audio, aux_inputs);
 
-        // Apply the currently active chain to the audio.
-        self.filter_zone.apply_current_filters_to_audio(audio);
+        self.apply_current_filters_to_audio(audio);
 
-        if let Ok(AudioProcessorCmd::AudioDiffResult(result)) = self.rx.try_recv() {
-            let stf = self.filter_zone.supply_filter_score(result);
-            return (Some(result), stf);
+        let mut new_diff = None;
+
+        while let Ok(cmd) = self.rx.try_recv() {
+            match cmd {
+                AudioProcessorCmd::AudioDiffResult(result) => new_diff = Some(result),
+            }
         }
 
-        (None, None)
+        new_diff
     }
 
-    pub fn send_audio_to_other(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
-        let mut mono_audio = vec![];
-
-        for frame in audio.iter_samples() {
-            let mut avg: f32 = 0.0;
-            let length = frame.len();
-            for sample in frame {
-                avg += *sample;
-            }
-            mono_audio.push(avg / length as f32);
-        }
-        let mut aux_things = vec![];
-        if let Some(mic_input_audio) = aux_inputs.inputs.first_mut() {
-            for _ in 0..mic_input_audio.channels() {
-                aux_things.push(Vec::new());
-            }
-            for frame in mic_input_audio.iter_samples() {
-                for (channel, sample) in frame.into_iter().enumerate() {
-                    if let Some(aux_buffer) = aux_things.get_mut(channel) {
-                        aux_buffer.push(*sample);
-                    }
+    pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
+        if let Some(chain) = self.current_chain.as_mut() {
+            for channel_samples in audio.iter_samples() {
+                for (channel_no, sample) in channel_samples.into_iter().enumerate() {
+                    *sample = chain.supply_sample(*sample, channel_no);
                 }
             }
         }
+    }
 
-        if let Err(e) = self
-            .buffer_zone_tx
-            .try_send(BufferZoneCmd::Audio { mono_audio, aux_inputs: aux_things })
+    pub fn send_audio_to_other(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+        let mut channels = Vec::new();
+        for channel in audio.as_slice_immutable() {
+            channels.push(channel.to_vec());
+        }
+
+        let mut auxs = Vec::new();
+        for aux_input in aux_inputs.inputs.iter() {
+            for channel in aux_input.as_slice_immutable() {
+                auxs.push(channel.to_vec());
+            }
+        }
+
+        if let Err(e) =
+            self.buffer_zone_tx.try_send(BufferZoneCmd::Audio { audio: channels, aux_inputs: auxs })
         {
             nih_error!("error sending audio to buffer zone  {:?}", e);
         }

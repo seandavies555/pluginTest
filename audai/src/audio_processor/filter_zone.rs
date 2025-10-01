@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use nih_plug::prelude::*;
 use rust_dsp::FreqValue;
 use rust_dsp::filter::Filter;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
@@ -27,13 +26,13 @@ pub struct FilterZone {
 
     current_chain: Option<FilterChain>,
 
-    fs: f64,
+    fs: f32,
 
     channels: u32,
 }
 
 impl FilterZone {
-    pub fn new(fs: f64, channels: u32) -> Self {
+    pub fn new(fs: f32, channels: u32) -> Self {
         let mut filter_pool = HashMap::new();
         let mut chain_pool = HashMap::new();
         let mut current_population_ids = Vec::new();
@@ -65,16 +64,6 @@ impl FilterZone {
             current_population_scores,
             fs,
             channels,
-        }
-    }
-
-    pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
-        if let Some(chain) = self.current_chain.as_mut() {
-            for channel_samples in audio.iter_samples() {
-                for (channel_no, sample) in channel_samples.into_iter().enumerate() {
-                    *sample = chain.supply_sample(*sample, channel_no);
-                }
-            }
         }
     }
 

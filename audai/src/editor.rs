@@ -19,7 +19,7 @@ enum Action {
 
 #[derive(Clone)]
 pub struct Data {
-    pub(crate) spectrum: Arc<Mutex<triple_buffer::Output<Vec<FreqValue>>>>,
+    pub(crate) spectrum: Arc<Mutex<Option<triple_buffer::Output<Vec<FreqValue>>>>>,
 }
 
 pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Editor> {
@@ -76,10 +76,12 @@ fn event_loop(
     }
 
     // Send STF data to the web view
-    if let Ok(mut triple_buffer_output) = editor_data.spectrum.try_lock() {
+    if let Ok(mut triple_buffer_output) = editor_data.spectrum.try_lock()
+        && let Some(ref mut triple_buffer_output) = *triple_buffer_output
+    {
         let stf_data = triple_buffer_output.read();
         if !stf_data.is_empty() {
-            let stf_points: Vec<(f64, f64)> =
+            let stf_points: Vec<(f32, f32)> =
                 stf_data.iter().map(|fv| (fv.freq, fv.value)).collect();
 
             ctx.send_json(&json!({

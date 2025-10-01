@@ -35,23 +35,19 @@ pub struct Audai {
 
     diff: Arc<AtomicF32>,
 
-    triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
-
-    triple_buffer_output: Arc<Mutex<triple_buffer::Output<Vec<FreqValue>>>>,
+    // triple_buffer_input: triple_buffer::Input<Vec<FreqValue>>,
+    triple_buffer_output: Arc<Mutex<Option<triple_buffer::Output<Vec<FreqValue>>>>>,
 }
 
 impl Default for Audai {
     fn default() -> Self {
-        let (triple_buffer_input, triple_buffer_output) =
-            TripleBuffer::new(&Vec::with_capacity(4000)).split();
-
         Self {
             params: Arc::new(AudaiParams::default()),
             audio_processor: None,
 
             diff: Arc::new(AtomicF32::new(0.0)),
-            triple_buffer_input,
-            triple_buffer_output: Arc::new(Mutex::new(triple_buffer_output)),
+            // triple_buffer_input,
+            triple_buffer_output: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -94,8 +90,16 @@ impl Plugin for Audai {
         _context: &mut impl InitContext<Self>,
     ) -> bool {
         nih_log!("initialise called");
-        if self.audio_processor.is_none() {
-            self.audio_processor = Some(AudioProcessor::new(*audio_io_layout, *buffer_config));
+
+        let (triple_buffer_input, triple_buffer_output) =
+            TripleBuffer::new(&Vec::with_capacity(4000)).split();
+        self.audio_processor =
+            Some(AudioProcessor::new(*audio_io_layout, *buffer_config, triple_buffer_input));
+
+        if let Ok(mut guard) = self.triple_buffer_output.lock() {
+            *guard = Some(triple_buffer_output);
+        } else {
+            nih_log!("failed to get guard on triple buffer output");
         }
 
         true
@@ -109,16 +113,9 @@ impl Plugin for Audai {
     ) -> ProcessStatus {
         if !self.params.bypass.value()
             && let Some(ref mut processor) = self.audio_processor
+            && let Some(diff) = processor.supply_audio(buffer, aux)
         {
-            let (diff, stf) = processor.supply_audio(buffer, aux);
-
-            if let Some(diff) = diff {
-                self.diff.store(diff, Ordering::Relaxed);
-            }
-
-            if let Some(stf) = stf {
-                self.triple_buffer_input.write(stf);
-            }
+            self.diff.store(diff, Ordering::Relaxed);
         }
 
         ProcessStatus::Normal

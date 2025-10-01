@@ -31,19 +31,19 @@ use crate::TWO_PI;
 pub struct FilterDesign {
     /// Unique ID of the filter design.
     pub id: Uuid,
-    pub q: f64,
-    pub freq: f64,
-    pub sample_rate: f64,
-    pub gain: f64,
+    pub q: f32,
+    pub freq: f32,
+    pub sample_rate: f32,
+    pub gain: f32,
     pub filter_type: FilterType,
     /// The following are the filter coefficients. a0 is always 1, B correspond to inputs, and A to
     /// previous outputs.
-    pub b0: f64,
-    pub b1: f64,
-    pub b2: f64,
-    pub a0: f64,
-    pub a1: f64,
-    pub a2: f64,
+    pub b0: f32,
+    pub b1: f32,
+    pub b2: f32,
+    pub a0: f32,
+    pub a1: f32,
+    pub a2: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -56,7 +56,7 @@ pub enum FilterType {
 }
 
 impl FilterDesign {
-    pub fn get_response_at_f(&self, freq: f64) -> f64 {
+    pub fn get_response_at_f(&self, freq: f32) -> f32 {
         let normalised_freq = freq / self.sample_rate;
 
         let poles = self.a0 * Complex::new(0.0, 0.0 * normalised_freq * TWO_PI).exp()
@@ -68,7 +68,7 @@ impl FilterDesign {
             + self.b2 * Complex::new(0.0, -2.0 * normalised_freq * TWO_PI).exp();
 
         let res = zeros.fdiv(poles);
-        20.0 * f64::log10(res.abs())
+        20.0 * f32::log10(res.abs())
     }
 }
 
@@ -77,32 +77,32 @@ impl FilterDesign {
     /// Q will be between `Q_MAX` and `Q_MIN`, gain between `GAIN_MAX` and `GAIN_MIN` and Fc between
     /// `FC_MAX` and `FC_MIN`. Fc is generated such that each octave has an equal chance of
     /// being chosen, rather than each frequency, preventing Fc from always being very high.
-    pub fn new_random(sample_rate: f64) -> Self {
+    pub fn new_random(sample_rate: f32) -> Self {
         let mut rng = rand::rng();
 
-        let gain_cb = rng.random_range(GAIN_MIN..=GAIN_MAX) as f64;
-        let q = rng.random_range(Q_MIN..=Q_MAX) as f64;
+        let gain_cb = rng.random_range(GAIN_MIN..=GAIN_MAX);
+        let q = rng.random_range(Q_MIN..=Q_MAX);
 
-        let fc_alpha = ((rng.random_range(0..=FC_MAX) as f64) / FC_MAX as f64)
-            * f64::log2(FC_MAX as f64 / FC_MIN as f64);
-        let fc = FC_MIN as f64 * f64::powf(2.0, fc_alpha);
+        let fc_alpha = ((rng.random_range(0..=FC_MAX) as f32) / FC_MAX as f32)
+            * f32::log2(FC_MAX as f32 / FC_MIN as f32);
+        let fc = FC_MIN as f32 * f32::powf(2.0, fc_alpha);
 
         FilterDesign::new(q, fc, gain_cb, sample_rate, FilterType::Bell)
     }
 
     /// Create a new filter design.
-    pub fn new(q: f64, freq: f64, gain: f64, sample_rate: f64, filter_type: FilterType) -> Self {
-        let a: f64 = f64::powf(10.0, gain / 40.0);
-        let omega: f64 = (TWO_PI * freq) / sample_rate;
-        let tsin: f64 = f64::sin(omega);
-        let tcos: f64 = f64::cos(omega);
+    pub fn new(q: f32, freq: f32, gain: f32, sample_rate: f32, filter_type: FilterType) -> Self {
+        let a: f32 = f32::powf(10.0, gain / 40.0);
+        let omega: f32 = (TWO_PI * freq) / sample_rate;
+        let tsin: f32 = f32::sin(omega);
+        let tcos: f32 = f32::cos(omega);
 
-        let alpha: f64 = tsin / (q * 2.0);
+        let alpha: f32 = tsin / (q * 2.0);
 
         // https://www.w3.org/TR/audio-eq-cookbook/
         let (a0, a1, a2, b0, b1, b2) = match filter_type {
             FilterType::Bell => {
-                let a0: f64 = 1.0 + alpha / a;
+                let a0: f32 = 1.0 + alpha / a;
                 let a1 = -2.0 * tcos;
                 let a2 = 1.0 - alpha / a;
 
@@ -174,12 +174,11 @@ impl FilterDesign {
     pub fn create_mutation(&self) -> Self {
         let mut rng = rand::rng();
 
-        let new_fc = (self.freq * f64::powf(2.0, rng.sample(StandardNormal)))
-            .clamp(FC_MIN as f64, FC_MAX as f64);
-        let thing: f64 = rng.sample(StandardNormal);
-        let new_gain: f64 = (self.gain + thing).clamp(GAIN_MIN as f64, GAIN_MAX as f64);
-        let new_q =
-            (self.q * f64::powf(2.0, rng.sample(StandardNormal))).clamp(Q_MIN as f64, Q_MAX as f64);
+        let new_fc = (self.freq * f32::powf(2.0, rng.sample(StandardNormal)))
+            .clamp(FC_MIN as f32, FC_MAX as f32);
+        let thing: f32 = rng.sample(StandardNormal);
+        let new_gain: f32 = (self.gain + thing).clamp(GAIN_MIN, GAIN_MAX);
+        let new_q = (self.q * f32::powf(2.0, rng.sample(StandardNormal))).clamp(Q_MIN, Q_MAX);
         Self::new(new_q, new_fc, new_gain, self.sample_rate, FilterType::Bell)
     }
 }
@@ -193,8 +192,8 @@ mod test {
     fn test_freqs() {
         for _ in 0..10 {
             let filter = FilterDesign::new_random(48000.0);
-            assert!(filter.freq >= FC_MIN as f64);
-            assert!(filter.freq <= FC_MAX as f64);
+            assert!(filter.freq >= FC_MIN as f32);
+            assert!(filter.freq <= FC_MAX as f32);
         }
     }
 }

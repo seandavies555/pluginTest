@@ -11,10 +11,10 @@ pub struct Filter {
 
 impl Filter {
     pub fn new(
-        q: f64,
-        freq: f64,
-        gain: f64,
-        sample_rate: f64,
+        q: f32,
+        freq: f32,
+        gain: f32,
+        sample_rate: f32,
         filter_type: FilterType,
         channels: usize,
     ) -> Self {
@@ -38,7 +38,7 @@ impl Filter {
 
     /// Suppply a sample to the filter on a given channel, will return the output value of the
     /// filter.
-    pub fn supply_sample(&mut self, sample: f64, channel: usize) -> f64 {
+    pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
         let taps = if let Some(taps) = self.channel_taps.get_mut(channel) {
             taps
         } else {
@@ -66,17 +66,17 @@ impl Filter {
     }
 
     /// Get the magnitude in dB of the frequency response at the requested frequency.
-    pub fn get_response_at_f(&self, freq: f64) -> f64 {
+    pub fn get_response_at_f(&self, freq: f32) -> f32 {
         self.design.get_response_at_f(freq)
     }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct FilterTaps {
-    x1: f64,
-    x2: f64,
-    y1: f64,
-    y2: f64,
+    x1: f32,
+    x2: f32,
+    y1: f32,
+    y2: f32,
 }
 
 impl Default for FilterTaps {

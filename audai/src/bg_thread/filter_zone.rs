@@ -1,54 +1,24 @@
-// # Proposed Improvements for FilterZone
-//
-// ## Current Issues:
-// 1. **Incomplete Genetic Algorithm**: The `next_generation()` method calculates scores but doesn't
-//    use them for selection - it just creates random chains. Need to implement actual evolution
-//    logic.
-//
-// 2. **Magic Constants**: CHAINS_PER_GENERATION, FILTERS_PER_CHAIN, SCORES_NEEDED should be
-//    configurable or at least justified with comments explaining the values.
-//
-// 5. **Missing Selection Strategy**: Need to implement:
-//    - Fitness-based selection (keep top N% of chains)
-//    - Crossover (combine filters from parent chains)
-//    - Mutation (modify existing filter parameters)
-//
-// 7. **No Error Handling**: Channel sends with `let _ =` ignore errors. Should log failures or
-//    propagate errors appropriately.
-//
-// 9. **Missing Documentation**: Public methods lack doc comments explaining:
-//    - What scores represent
-//    - When/how often to call methods
-//    - Thread safety guarantees
-//
-// ## Suggested Refactoring:
-// - Add `GenerationPhase` enum to track state (Evaluating, Evolving, etc.)
-// - Extract genetic algorithm operations into separate methods
-// - Add comprehensive doc comments
-// - Implement proper fitness-based selection and crossover
-// - Add logging/metrics for evolution progress
-
 use std::collections::HashMap;
+use std::sync::mpsc;
 
 use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
 use rust_dsp::filter::Filter;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
-use tokio::sync;
 use uuid::Uuid;
 
 use super::chain::FilterChain;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
-pub const CHAINS_PER_GENERATION: usize = 5;
+pub const CHAINS_PER_GENERATION: usize = 10;
 
 pub const FILTERS_PER_CHAIN: usize = 5;
 
-pub const SCORES_NEEDED: usize = 5;
+pub const SCORES_NEEDED: usize = 10;
 
-const SCORE_THRESHOLD: f32 = 0.1;
+const SCORE_THRESHOLD: f32 = 0.001;
 
 const PROMOTION_PERCENTAGE: f32 = 0.3;
 
@@ -63,16 +33,16 @@ pub struct FilterZone {
     fs: f32,
     current_chain: Option<FilterChain>,
     channels: u32,
-    audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
-    ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+    audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+    ui_tx: mpsc::Sender<UiCmd>,
 }
 
 impl FilterZone {
     pub fn new(
         fs: f32,
         channels: u32,
-        audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
-        ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+        audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+        ui_tx: mpsc::Sender<UiCmd>,
     ) -> Self {
         Self {
             filter_pool: Default::default(),
@@ -142,11 +112,17 @@ impl FilterZone {
     }
 
     fn set_new_chain(&mut self, new_chain: &FilterChain) {
-        let _ = self.audio_processor_tx.send(AudioProcessorCmd::NewChain(new_chain.clone()));
+        if let Err(e) = self.audio_processor_tx.send(AudioProcessorCmd::NewChain(new_chain.clone()))
+        {
+            nih_log!("failed to send new chain {e:?}");
+        }
         self.current_chain = Some(new_chain.clone());
-        let _ = self
+        if let Err(e) = self
             .ui_tx
-            .send(UiCmd::NewStf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) });
+            .send(UiCmd::NewStf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) })
+        {
+            nih_log!("failed to send new stf {e:?}");
+        }
     }
 
     fn next_generation(&mut self) {
@@ -202,6 +178,10 @@ impl FilterZone {
                         .push(Filter::new_from_existing_design(*filter_design, self.channels));
                 }
                 attempts += 1;
+
+                if attempts.is_power_of_two() && attempts > 16 {
+                    nih_log!("{} attempts made", attempts);
+                }
             }
 
             if new_filters.len() == FILTERS_PER_CHAIN {

@@ -1,7 +1,7 @@
 use num::Complex;
 use num::complex::ComplexFloat;
 use rand::Rng;
-use rand_distr::StandardNormal;
+use rand_distr::Normal;
 use uuid::Uuid;
 /// Maximum frequency a bell filter should have as its Fc
 pub const FC_MAX: u32 = 20000;
@@ -18,11 +18,10 @@ const Q_MAX: f32 = 5.0;
 /// Min bell filter Q.
 const Q_MIN: f32 = 1.4;
 
-#[allow(dead_code)]
 const STDEV_FC: f32 = 0.5 * 0.5;
-#[allow(dead_code)]
+
 const STDEV_GAIN: f32 = 2.0 * 0.5;
-#[allow(dead_code)]
+
 const STDEV_Q: f32 = 0.5 * 0.5;
 use crate::TWO_PI;
 
@@ -174,11 +173,16 @@ impl FilterDesign {
     pub fn create_mutation(&self) -> Self {
         let mut rng = rand::rng();
 
-        let new_fc = (self.freq * f32::powf(2.0, rng.sample(StandardNormal)))
+        let new_fc = (self.freq * f32::powf(2.0, rng.sample(Normal::new(0.0, STDEV_FC).unwrap())))
             .clamp(FC_MIN as f32, FC_MAX as f32);
-        let thing: f32 = rng.sample(StandardNormal);
-        let new_gain: f32 = (self.gain + thing).clamp(GAIN_MIN, GAIN_MAX);
-        let new_q = (self.q * f32::powf(2.0, rng.sample(StandardNormal))).clamp(Q_MIN, Q_MAX);
+
+        let new_gain: f32 = (self.gain
+            + rng.sample::<f32, Normal<f32>>(Normal::new(0.0, STDEV_GAIN).unwrap()))
+        .clamp(GAIN_MIN, GAIN_MAX);
+
+        let new_q = (self.q * f32::powf(2.0, rng.sample(Normal::new(0.0, STDEV_Q).unwrap())))
+            .clamp(Q_MIN, Q_MAX);
+
         Self::new(new_q, new_fc, new_gain, self.sample_rate, FilterType::Bell)
     }
 }

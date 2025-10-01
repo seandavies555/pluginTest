@@ -1,5 +1,6 @@
 use std::f32;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::thread::sleep;
 use std::time::Duration;
 
 use circular_buffer::{CircularBuffer, Iter};
@@ -9,9 +10,6 @@ use realfft::num_traits::Signed;
 use realfft::{RealFftPlanner, RealToComplex};
 use rust_dsp::FreqValue;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
-use tokio::runtime::Runtime;
-use tokio::sync::mpsc::Receiver;
-use tokio::{sync, time};
 use uuid::Uuid;
 
 use crate::bg_thread::filter_zone::FilterZone;
@@ -41,16 +39,16 @@ pub struct BGProcessor {
 
     fs: f32,
 
-    rx: Receiver<BGCmd>,
+    rx: mpsc::Receiver<BGCmd>,
 
     samples_since_calc: usize,
 
     filter_zone: FilterZone,
 
-    ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+    ui_tx: mpsc::Sender<UiCmd>,
 
     #[allow(dead_code)]
-    audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
+    audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
 }
 
 #[derive(Debug)]
@@ -58,25 +56,13 @@ pub(crate) enum BGCmd {
     Audio { audio: Vec<Vec<f32>>, aux_inputs: Vec<Vec<f32>>, chain_id: Uuid },
 }
 
-pub(crate) fn start_bg(
-    no_aux_buffers: usize,
-    fs: f32,
-    rx: Receiver<BGCmd>,
-    audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
-    ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
-) {
-    let mut buffer_zone = BGProcessor::new(no_aux_buffers, fs, rx, audio_processor_tx, ui_tx);
-    let rt = Runtime::new().unwrap();
-    rt.block_on(buffer_zone.main());
-}
-
 impl BGProcessor {
     pub(crate) fn new(
         no_aux_buffers: usize,
         fs: f32,
-        rx: Receiver<BGCmd>,
-        audio_processor_tx: sync::mpsc::UnboundedSender<AudioProcessorCmd>,
-        ui_tx: sync::mpsc::UnboundedSender<UiCmd>,
+        rx: mpsc::Receiver<BGCmd>,
+        audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
+        ui_tx: mpsc::Sender<UiCmd>,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
@@ -110,18 +96,17 @@ impl BGProcessor {
         }
     }
 
-    pub async fn main(&mut self) {
+    pub fn main(&mut self) {
         loop {
-            tokio::select! {
-                Some(message) = self.rx.recv() => {
-                    match message {
-                        BGCmd::Audio { audio, aux_inputs, chain_id } => {
-                            self.handle_audio(&audio, &aux_inputs, chain_id);
-                        }
+            while let Ok(message) = self.rx.try_recv() {
+                match message {
+                    BGCmd::Audio { audio, aux_inputs, chain_id } => {
+                        self.handle_audio(&audio, &aux_inputs, chain_id);
                     }
                 }
-                _ = time::sleep(Duration::from_millis(50)) => {}
             }
+
+            sleep(Duration::from_millis(50));
         }
     }
 
@@ -167,7 +152,9 @@ impl BGProcessor {
             nih_log!("failed to supply filter score {:?}", e);
         }
 
-        let _ = self.ui_tx.send(UiCmd::NewDiff { data: average_score });
+        if let Err(e) = self.ui_tx.send(UiCmd::NewDiff { data: average_score }) {
+            nih_log!("failed to send new diff {e:?}");
+        }
     }
 
     fn fft(&self, circ_buffer_iter: Iter<f32>) -> Vec<FreqValue> {

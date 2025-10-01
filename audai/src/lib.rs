@@ -1,9 +1,10 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
+use parking_lot::Mutex;
 use rt_thread::RTProcessor;
-use tokio::sync;
 
 mod bg_thread;
 
@@ -34,7 +35,7 @@ pub struct Audai {
 
     diff: Arc<AtomicF32>,
 
-    ui_rx: Arc<Mutex<Option<sync::mpsc::UnboundedReceiver<UiCmd>>>>,
+    ui_rx: Arc<Mutex<Option<mpsc::Receiver<UiCmd>>>>,
 }
 
 impl Default for Audai {
@@ -87,16 +88,15 @@ impl Plugin for Audai {
     ) -> bool {
         nih_log!("initialise called");
 
-        let (ui_tx, ui_rx) = sync::mpsc::unbounded_channel();
+        let (ui_tx, ui_rx) = mpsc::channel();
         self.audio_processor = Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx));
 
-        if let Ok(mut guard) = self.ui_rx.lock() {
-            *guard = Some(ui_rx);
+        if let Some(mut lock) = self.ui_rx.try_lock_for(Duration::from_millis(500)) {
+            let _ = lock.replace(ui_rx);
+            true
         } else {
-            nih_log!("failed to get guard on ui_rx");
+            false
         }
-
-        true
     }
 
     fn process(

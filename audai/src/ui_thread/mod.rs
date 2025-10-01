@@ -1,12 +1,13 @@
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use nih_plug::prelude::*;
 use nih_plug_webview::*;
+use parking_lot::Mutex;
 use rust_dsp::FreqValue;
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync;
 
 use crate::AudaiParams;
 
@@ -20,7 +21,7 @@ enum Action {
 
 #[derive(Clone)]
 pub(crate) struct Data {
-    pub(crate) ui_receiver: Arc<Mutex<Option<sync::mpsc::UnboundedReceiver<UiCmd>>>>,
+    pub(crate) ui_receiver: Arc<Mutex<Option<mpsc::Receiver<UiCmd>>>>,
     pub(crate) diff: Arc<AtomicF32>,
 }
 
@@ -39,74 +40,65 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
         })
         .with_mouse_handler(mouse_handler)
         .with_event_loop(move |ctx, setter, window| {
-            event_loop(ctx, &setter, window, &editor_data, &params);
+            while let Ok(value) = ctx.next_event() {
+                if let Ok(action) = serde_json::from_value(value) {
+                    match action {
+                        Action::SetSize { width, height } => {
+                            ctx.resize(window, width, height);
+                        }
+                        Action::Init => {
+                            ctx.send_json(json!({
+                                "type": "set_size",
+                                "width": ctx.width.load(Ordering::Relaxed),
+                                "height": ctx.height.load(Ordering::Relaxed)
+                            }));
+                            ctx.send_json(json!({
+                                "type": "bypass_state",
+                                "bypassed": params.bypass.value()
+                            }));
+                        }
+                        Action::SetBypass { bypassed } => {
+                            setter.set_parameter(&params.bypass, bypassed);
+                            ctx.send_json(json!({
+                                "type": "bypass_state",
+                                "bypassed": bypassed
+                            }));
+                        }
+                    }
+                } else {
+                    panic!("Invalid action received from web UI.")
+                }
+            }
+
+            if let Some(mut lock) = editor_data.ui_receiver.try_lock_for(Duration::from_millis(50))
+                && let Some(ref mut receiver) = *lock
+            {
+                let mut new_stf = None;
+                let mut new_diff = None;
+                while let Ok(thing) = receiver.try_recv() {
+                    match thing {
+                        UiCmd::NewStf { data } => new_stf = Some(data),
+                        UiCmd::NewDiff { data } => new_diff = Some(data),
+                    }
+                }
+
+                if let Some(stf) = new_stf {
+                    let stf_points: Vec<(f32, f32)> =
+                        stf.iter().map(|fv| (fv.freq, fv.value)).collect();
+
+                    ctx.send_json(json!({
+                        "type": "stf_data",
+                        "points": stf_points
+                    }));
+                }
+
+                if let Some(data) = new_diff {
+                    editor_data.diff.store(data, Ordering::Relaxed);
+                }
+            }
         });
 
     Box::new(editor)
-}
-
-fn event_loop(
-    ctx: &WindowHandler,
-    setter: &ParamSetter,
-    window: &mut baseview::Window,
-    editor_data: &Data,
-    params: &Arc<AudaiParams>,
-) {
-    while let Ok(value) = ctx.next_event() {
-        if let Ok(action) = serde_json::from_value(value) {
-            match action {
-                Action::SetSize { width, height } => {
-                    ctx.resize(window, width, height);
-                }
-                Action::Init => {
-                    ctx.send_json(&json!({
-                        "type": "set_size",
-                        "width": ctx.width.load(Ordering::Relaxed),
-                        "height": ctx.height.load(Ordering::Relaxed)
-                    }));
-                    ctx.send_json(&json!({
-                        "type": "bypass_state",
-                        "bypassed": params.bypass.value()
-                    }));
-                }
-                Action::SetBypass { bypassed } => {
-                    setter.set_parameter(&params.bypass, bypassed);
-                    ctx.send_json(&json!({
-                        "type": "bypass_state",
-                        "bypassed": bypassed
-                    }));
-                }
-            }
-        } else {
-            panic!("Invalid action received from web UI.")
-        }
-    }
-
-    if let Ok(mut receiver_lock) = editor_data.ui_receiver.try_lock()
-        && let Some(ref mut receiver) = *receiver_lock
-    {
-        let mut new_stf = None;
-        let mut new_diff = None;
-        while let Ok(thing) = receiver.try_recv() {
-            match thing {
-                UiCmd::NewStf { data } => new_stf = Some(data),
-                UiCmd::NewDiff { data } => new_diff = Some(data),
-            }
-        }
-
-        if let Some(stf) = new_stf {
-            let stf_points: Vec<(f32, f32)> = stf.iter().map(|fv| (fv.freq, fv.value)).collect();
-
-            ctx.send_json(&json!({
-                "type": "stf_data",
-                "points": stf_points
-            }));
-        }
-
-        if let Some(data) = new_diff {
-            editor_data.diff.store(data, Ordering::Relaxed);
-        }
-    }
 }
 
 fn mouse_handler(event: MouseEvent) -> EventStatus {

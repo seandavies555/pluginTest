@@ -56,7 +56,7 @@ jobs:
         run: cargo test
 
       - name: License and vuln check
-        run: cargo deny check
+        uses: EmbarkStudios/cargo-deny-action@v2
 
       - name: Lint Audai UI
         run: npm run lint-check

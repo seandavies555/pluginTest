@@ -1,3 +1,3 @@
 #!/bin/bash
 
-cargo install cargo-xwin cargo-deny --locked
+cargo install cargo-xwin --locked

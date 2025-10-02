@@ -48,7 +48,6 @@ The plugin currently provides:
 - Error handling improvements throughout codebase
 
 ### Architecture
-- Decouple filter taps from chains - chains should only contain filter designs, not computed taps. Filter taps should only exist in the RT thread where audio is processed, reducing memory overhead and simplifying chain serialization/deserialization
 - Make filter_zone constants into user-configurable parameters. Need to determine which parameters can be changed during algorithm evolution and which require restarting the algorithm (e.g., population size likely requires restart, while mutation rate might be adjustable on-the-fly)
 
 ### Documentation

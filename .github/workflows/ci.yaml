@@ -24,6 +24,9 @@ jobs:
           path: target/xwin-cache
           key: xwin-cache
 
+      - name: apt update
+        run: sudo apt update
+
       - uses: awalsh128/cache-apt-pkgs-action@latest
         with:
           packages: |

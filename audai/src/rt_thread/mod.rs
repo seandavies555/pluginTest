@@ -1,9 +1,11 @@
+mod filter_processor;
+
 use std::f32;
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
+use filter_processor::FilterProcessor;
 use nih_plug::prelude::*;
-use rust_dsp::filter::FilterTaps;
 
 use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
@@ -23,13 +25,7 @@ pub struct RTProcessor {
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
-    current_chain: Option<FilterChain>,
-
-    /// Filter taps: Vec<channel> of Vec<filter>
-    /// `filter_taps[channel_idx][filter_idx]` gives taps for that filter on that channel
-    filter_taps: Vec<Vec<FilterTaps>>,
-
-    num_channels: usize,
+    filter_processor: FilterProcessor,
 }
 
 impl RTProcessor {
@@ -66,9 +62,7 @@ impl RTProcessor {
             buffer_zone_tx,
             _handle: handle,
             rx: audio_processor_rx,
-            current_chain: None,
-            filter_taps: vec![],
-            num_channels,
+            filter_processor: FilterProcessor::new(num_channels),
         }
     }
 
@@ -92,36 +86,11 @@ impl RTProcessor {
     }
 
     pub(crate) fn handle_new_chain(&mut self, new_chain: FilterChain) {
-        let num_filters = new_chain.filters.len();
-
-        // Preserve existing taps if chain size matches, otherwise reinitialize
-        if self.filter_taps.is_empty()
-            || self.filter_taps[0].len() != num_filters
-            || self.filter_taps.len() != self.num_channels
-        {
-            // Reinitialize taps: vec of channels, each with vec of filters
-            self.filter_taps = vec![vec![FilterTaps::new(); num_filters]; self.num_channels];
-        }
-        // If sizes match, keep existing taps to preserve filter state
-
-        self.current_chain = Some(new_chain);
+        self.filter_processor.update_chain(new_chain);
     }
 
     pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
-        let Some(chain) = self.current_chain.as_ref() else {
-            return;
-        };
-
-        for (channel_no, channel) in audio.as_slice().iter_mut().enumerate() {
-            for sample in channel.iter_mut() {
-                // TODO this is dumb. there should be a struct that the filter designs are passed
-                // into that handles this internally.
-                for (filter_no, filter) in chain.filters.iter().enumerate() {
-                    *sample = self.filter_taps[channel_no][filter_no]
-                        .supply_sample_with_design(*sample, filter);
-                }
-            }
-        }
+        self.filter_processor.apply_to_audio(audio);
     }
 
     pub fn send_audio_to_bg(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
@@ -137,11 +106,11 @@ impl RTProcessor {
             }
         }
 
-        if let Some(chain) = &self.current_chain {
+        if let Some(chain_id) = self.filter_processor.chain_id() {
             if let Err(e) = self.buffer_zone_tx.send(BGCmd::Audio {
                 audio: channels,
                 aux_inputs: auxs,
-                chain_id: chain.id,
+                chain_id,
             }) {
                 nih_error!("error sending audio to buffer zone  {:?}", e);
             }

@@ -27,21 +27,15 @@ jobs:
       - name: apt update
         run: sudo apt update
 
-      - uses: awalsh128/cache-apt-pkgs-action@latest
-        with:
-          packages: |
-            libglib2.0-dev
-            libgtk-3-dev
-            libsoup-3.0-dev
-            libwebkit2gtk-4.1-dev
-            libx11-dev libx11-xcb-dev
-            libxcb-icccm4-dev
-            libxcb1-dev
-            libxcursor-dev
-          version: 1.0
+      - name: Read apt packages
+        id: apt-packages
+        run: echo "packages=$(cat apt-packages.txt | tr '\n' ' ')" >> $GITHUB_OUTPUT
 
-      # - name: Install Linux Deps
-      #   run: ./scripts/install-deps.sh
+      - name: Cache/install apt packages
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: ${{ steps.apt-packages.outputs.packages }}
+          version: 1.0
 
       - name: Install Cargo Deps
         run: ./scripts/install-cargo-deps.sh

@@ -121,10 +121,10 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                         .iter()
                         .map(|filter| {
                             json!({
-                                "freq": filter.design.freq,
-                                "gain": filter.design.gain,
-                                "q": filter.design.q,
-                                "type": format!("{:?}", filter.design.filter_type)
+                                "freq": filter.freq,
+                                "gain": filter.gain,
+                                "q": filter.q,
+                                "type": format!("{:?}", filter.filter_type)
                             })
                         })
                         .collect();

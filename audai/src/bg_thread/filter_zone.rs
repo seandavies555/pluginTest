@@ -4,7 +4,6 @@ use std::sync::mpsc;
 use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
-use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
 use uuid::Uuid;
 
@@ -31,7 +30,6 @@ pub struct FilterZone {
     current_population_scores: HashMap<Uuid, Vec<f32>>,
     fs: f32,
     current_chain: Option<FilterChain>,
-    channels: u32,
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ui_tx: mpsc::Sender<UiCmd>,
 }
@@ -39,7 +37,6 @@ pub struct FilterZone {
 impl FilterZone {
     pub fn new(
         fs: f32,
-        channels: u32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
     ) -> Self {
@@ -48,7 +45,6 @@ impl FilterZone {
             current_chain: None,
             current_population_scores: Default::default(),
             fs,
-            channels,
             audio_processor_tx,
             ui_tx,
         };
@@ -70,8 +66,7 @@ impl FilterZone {
             let mut chain_filters = Vec::new();
             for _ in 0..FILTERS_PER_CHAIN {
                 let design = FilterDesign::new_random(self.fs);
-
-                chain_filters.push(FilterWithTaps::new_from_existing_design(design, self.channels));
+                chain_filters.push(design);
             }
             let chain = FilterChain::new_from_filters(chain_filters);
 
@@ -154,7 +149,7 @@ impl FilterZone {
         for chain_id in &promoted_ids {
             if let Some(chain) = self.chain_pool.get(chain_id) {
                 for filter in &chain.filters {
-                    filter_pool.push(*filter.design());
+                    filter_pool.push(*filter);
                 }
             }
         }
@@ -178,10 +173,7 @@ impl FilterZone {
 
             while new_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
                 if let Some(filter_design) = filter_pool.choose(&mut rng) {
-                    new_filters.push(FilterWithTaps::new_from_existing_design(
-                        *filter_design,
-                        self.channels,
-                    ));
+                    new_filters.push(*filter_design);
                 }
                 attempts += 1;
 
@@ -200,14 +192,8 @@ impl FilterZone {
 
         // 5. Mutate filters in new chains
         for chain in &mut new_chains {
-            let mutated_filters: Vec<_> = chain
-                .filters
-                .iter()
-                .map(|filter| {
-                    let mutated_design = filter.design().create_mutation();
-                    FilterWithTaps::new_from_existing_design(mutated_design, self.channels)
-                })
-                .collect();
+            let mutated_filters: Vec<_> =
+                chain.filters.iter().map(FilterDesign::create_mutation).collect();
 
             *chain = FilterChain::new_from_filters(mutated_filters);
         }

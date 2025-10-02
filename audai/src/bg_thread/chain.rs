@@ -1,5 +1,5 @@
 use rust_dsp::FreqValue;
-use rust_dsp::filter::FilterWithTaps;
+use rust_dsp::filter::filter_design::FilterDesign;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -7,21 +7,12 @@ use uuid::Uuid;
 pub(crate) struct FilterChain {
     pub id: Uuid,
 
-    pub filters: Vec<FilterWithTaps>,
+    pub filters: Vec<FilterDesign>,
 }
 
 impl FilterChain {
-    pub fn new_from_filters(filters: Vec<FilterWithTaps>) -> Self {
+    pub fn new_from_filters(filters: Vec<FilterDesign>) -> Self {
         Self { id: Uuid::new_v4(), filters }
-    }
-
-    pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
-        let mut sample_2 = sample;
-
-        for filter in &mut self.filters {
-            sample_2 = filter.supply_sample(sample_2, channel);
-        }
-        sample_2
     }
 
     pub fn get_transfer_function(

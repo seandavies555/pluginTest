@@ -3,6 +3,7 @@ use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
 use nih_plug::prelude::*;
+use rust_dsp::filter::FilterTaps;
 
 use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
@@ -23,6 +24,12 @@ pub struct RTProcessor {
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
     current_chain: Option<FilterChain>,
+
+    /// Filter taps: Vec<channel> of Vec<filter>
+    /// `filter_taps[channel_idx][filter_idx]` gives taps for that filter on that channel
+    filter_taps: Vec<Vec<FilterTaps>>,
+
+    num_channels: usize,
 }
 
 impl RTProcessor {
@@ -37,6 +44,8 @@ impl RTProcessor {
             Some(number) => number.get() as usize,
             None => 2,
         };
+
+        let num_channels = audio_io_layout.main_output_channels.map_or(2, |c| c.get() as usize);
 
         let (buffer_zone_tx, buffer_zone_rx) = mpsc::channel();
         let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
@@ -53,7 +62,14 @@ impl RTProcessor {
             buffer_zone.main();
         });
 
-        Self { buffer_zone_tx, _handle: handle, rx: audio_processor_rx, current_chain: None }
+        Self {
+            buffer_zone_tx,
+            _handle: handle,
+            rx: audio_processor_rx,
+            current_chain: None,
+            filter_taps: vec![],
+            num_channels,
+        }
     }
 
     /// Supply audio to the audio processor.
@@ -75,22 +91,41 @@ impl RTProcessor {
         }
     }
 
-    pub(crate) fn handle_new_chain(&mut self, mut new_chain: FilterChain) {
-        if let Some(old_chain) = self.current_chain.as_mut() {
-            for (i, old_filter) in old_chain.filters.iter().enumerate() {
-                if let Some(new_filter) = new_chain.filters.get_mut(i) {
-                    new_filter.replace_taps(old_filter.channel_taps.clone());
-                }
-            }
+    pub(crate) fn handle_new_chain(&mut self, new_chain: FilterChain) {
+        let num_filters = new_chain.filters.len();
+
+        // Preserve existing taps if chain size matches, otherwise reinitialize
+        if self.filter_taps.is_empty()
+            || self.filter_taps[0].len() != num_filters
+            || self.filter_taps.len() != self.num_channels
+        {
+            // Reinitialize taps: vec of channels, each with vec of filters
+            self.filter_taps = vec![vec![FilterTaps::new(); num_filters]; self.num_channels];
         }
+        // If sizes match, keep existing taps to preserve filter state
+
         self.current_chain = Some(new_chain);
     }
 
     pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
-        if let Some(chain) = self.current_chain.as_mut() {
-            for channel_samples in audio.iter_samples() {
-                for (channel_no, sample) in channel_samples.into_iter().enumerate() {
-                    *sample = chain.supply_sample(*sample, channel_no);
+        let Some(chain) = self.current_chain.as_ref() else {
+            return;
+        };
+
+        for channel in audio.as_slice() {
+            // TODO copy from send audio to bg
+        }
+
+        for frame in audio.iter_samples() {
+            for (channel_no, sample) in frame.into_iter().enumerate() {
+                // Get the filter taps for this channel
+                if let Some(channel_taps) = self.filter_taps.get_mut(channel_no) {
+                    // Apply each filter in the chain
+                    for (filter_idx, filter_design) in chain.filters.iter().enumerate() {
+                        if let Some(taps) = channel_taps.get_mut(filter_idx) {
+                            *sample = taps.supply_sample_with_design(*sample, filter_design);
+                        }
+                    }
                 }
             }
         }

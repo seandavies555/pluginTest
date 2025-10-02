@@ -4,6 +4,7 @@ import styles from './StfGraph.module.css';
 interface StfGraphProps {
   data: [number, number][];
   chainData?: [number, number][];
+  diffData?: [number, number][];
   width: number;
   height: number;
 }
@@ -19,6 +20,10 @@ const StfGraphLegend: React.FC = () => {
         <div className={styles.legendColorRed} />
         <span>Best Tested Filters</span>
       </div>
+      <div className={styles.legendItem}>
+        <div className={styles.legendColorBlue} />
+        <span>Measured Difference</span>
+      </div>
     </div>
   );
 };
@@ -26,6 +31,7 @@ const StfGraphLegend: React.FC = () => {
 export const StfGraph: React.FC<StfGraphProps> = ({
   data,
   chainData,
+  diffData,
   width,
   height,
 }) => {
@@ -132,6 +138,38 @@ export const StfGraph: React.FC<StfGraphProps> = ({
     // Draw grid
     drawGrid(ctx, canvas.width, canvas.height);
 
+    // Draw diff data (in blue, behind everything)
+    if (diffData && diffData.length > 0) {
+      ctx.strokeStyle = '#00aaff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      let firstPoint = true;
+      diffData.forEach(([freq, value]) => {
+        const x = freqToX(freq, canvas.width);
+        const y = dbToY(value, canvas.height);
+
+        if (firstPoint) {
+          ctx.moveTo(x, y);
+          firstPoint = false;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+
+      ctx.stroke();
+
+      // Draw points for diff
+      ctx.fillStyle = '#00aaff';
+      diffData.forEach(([freq, value]) => {
+        const x = freqToX(freq, canvas.width);
+        const y = dbToY(value, canvas.height);
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, 2 * Math.PI);
+        ctx.fill();
+      });
+    }
+
     // Draw best chain data (in red, behind STF)
     if (chainData && chainData.length > 0) {
       ctx.strokeStyle = '#ff0000';
@@ -195,7 +233,7 @@ export const StfGraph: React.FC<StfGraphProps> = ({
         ctx.fill();
       });
     }
-  }, [data, chainData, freqToX, dbToY, drawGrid]);
+  }, [data, chainData, diffData, freqToX, dbToY, drawGrid]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

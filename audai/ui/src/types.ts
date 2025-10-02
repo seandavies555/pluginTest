@@ -46,6 +46,8 @@ export interface FilterInfo {
 export interface BestChainMessage extends PluginMessage {
   type: 'best_chain';
   points: [number, number][];
+  diff: [number, number][];
+  score: number;
   filters: FilterInfo[];
 }
 

@@ -150,9 +150,23 @@ impl BGProcessor {
 
         level_match(ref_avg, &mut aux_spectrums);
 
-        let average_score = get_avg_score_for_aux_spectrums(&ref_spectrum, &aux_spectrums);
+        let avg_aux_spectrum = get_avg_aux_spectrum(&aux_spectrums);
 
-        if let Err(e) = self.filter_zone.supply_filter_score(average_score, chain_id) {
+        let diff_spectrum: Vec<FreqValue> = avg_aux_spectrum
+            .iter()
+            .enumerate()
+            .map(|(i, aux_value)| FreqValue {
+                value: aux_value.value - ref_spectrum[i].value,
+                freq: aux_value.freq,
+            })
+            .collect();
+
+        let average_score =
+            diff_spectrum.iter().map(|aux_value| f32::abs(aux_value.value)).sum::<f32>()
+                / diff_spectrum.len() as f32;
+
+        if let Err(e) = self.filter_zone.supply_filter_score(average_score, chain_id, diff_spectrum)
+        {
             nih_log!("failed to supply filter score {:?}", e);
         }
 
@@ -201,20 +215,22 @@ impl Drop for BGProcessor {
     }
 }
 
-fn get_avg_score_for_aux_spectrums(
-    ref_spectrum: &[FreqValue],
-    aux_spectrums: &[Vec<FreqValue>],
-) -> f32 {
-    let mut total_score = 0.0;
-    for aux_spectrum in aux_spectrums {
-        let spectrum_score: f32 = aux_spectrum
-            .iter()
-            .enumerate()
-            .map(|(i, aux_value)| f32::abs(aux_value.value - ref_spectrum[i].value))
-            .sum();
-        total_score += spectrum_score / aux_spectrum.len() as f32;
+fn get_avg_aux_spectrum(aux_spectrums: &[Vec<FreqValue>]) -> Vec<FreqValue> {
+    let spectrum_len = aux_spectrums[0].len();
+
+    let mut final_spectrum = Vec::new();
+
+    for i in 0..spectrum_len {
+        let mut score = 0.0;
+        let mut freq = 0.0;
+        for spectrum in aux_spectrums {
+            let value = spectrum[i];
+            score += value.value;
+            freq = value.freq;
+        }
+        final_spectrum.push(FreqValue { freq, value: score / aux_spectrums.len() as f32 });
     }
-    total_score / aux_spectrums.len() as f32
+    final_spectrum
 }
 
 fn level_match(reference_avg: f32, aux_spectrums: &mut [Vec<FreqValue>]) {

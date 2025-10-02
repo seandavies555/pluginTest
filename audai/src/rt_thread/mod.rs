@@ -1,7 +1,10 @@
+mod filter_processor;
+
 use std::f32;
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
+use filter_processor::FilterProcessor;
 use nih_plug::prelude::*;
 
 use crate::AudaiParams;
@@ -22,7 +25,7 @@ pub struct RTProcessor {
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
-    current_chain: Option<FilterChain>,
+    filter_processor: FilterProcessor,
 }
 
 impl RTProcessor {
@@ -37,6 +40,8 @@ impl RTProcessor {
             Some(number) => number.get() as usize,
             None => 2,
         };
+
+        let num_channels = audio_io_layout.main_output_channels.map_or(2, |c| c.get() as usize);
 
         let (buffer_zone_tx, buffer_zone_rx) = mpsc::channel();
         let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
@@ -53,7 +58,12 @@ impl RTProcessor {
             buffer_zone.main();
         });
 
-        Self { buffer_zone_tx, _handle: handle, rx: audio_processor_rx, current_chain: None }
+        Self {
+            buffer_zone_tx,
+            _handle: handle,
+            rx: audio_processor_rx,
+            filter_processor: FilterProcessor::new(num_channels),
+        }
     }
 
     /// Supply audio to the audio processor.
@@ -75,25 +85,12 @@ impl RTProcessor {
         }
     }
 
-    pub(crate) fn handle_new_chain(&mut self, mut new_chain: FilterChain) {
-        if let Some(old_chain) = self.current_chain.as_mut() {
-            for (i, old_filter) in old_chain.filters.iter().enumerate() {
-                if let Some(new_filter) = new_chain.filters.get_mut(i) {
-                    new_filter.replace_taps(old_filter.channel_taps.clone());
-                }
-            }
-        }
-        self.current_chain = Some(new_chain);
+    pub(crate) fn handle_new_chain(&mut self, new_chain: FilterChain) {
+        self.filter_processor.update_chain(new_chain);
     }
 
     pub(crate) fn apply_current_filters_to_audio(&mut self, audio: &mut Buffer) {
-        if let Some(chain) = self.current_chain.as_mut() {
-            for channel_samples in audio.iter_samples() {
-                for (channel_no, sample) in channel_samples.into_iter().enumerate() {
-                    *sample = chain.supply_sample(*sample, channel_no);
-                }
-            }
-        }
+        self.filter_processor.apply_to_audio(audio);
     }
 
     pub fn send_audio_to_bg(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
@@ -109,11 +106,11 @@ impl RTProcessor {
             }
         }
 
-        if let Some(chain) = &self.current_chain {
+        if let Some(chain_id) = self.filter_processor.chain_id() {
             if let Err(e) = self.buffer_zone_tx.send(BGCmd::Audio {
                 audio: channels,
                 aux_inputs: auxs,
-                chain_id: chain.id,
+                chain_id,
             }) {
                 nih_error!("error sending audio to buffer zone  {:?}", e);
             }

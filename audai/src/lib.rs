@@ -125,20 +125,10 @@ impl Plugin for Audai {
     }
 }
 
-impl ClapPlugin for Audai {
-    const CLAP_ID: &'static str = "com.sean-davies.audai";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("audai");
-    const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::Stereo, ClapFeature::Mono, ClapFeature::Utility];
-}
-
 impl Vst3Plugin for Audai {
     const VST3_CLASS_ID: [u8; 16] = *b"AudaiAudai000000";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
-nih_export_clap!(Audai);
 nih_export_vst3!(Audai);

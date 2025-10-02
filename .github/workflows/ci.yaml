@@ -21,11 +21,21 @@ jobs:
       - name: Cache xwin
         uses: actions/cache@v4
         with:
-          path: target/xwin-cache
+          path: .xwin-cache
           key: xwin-cache
 
-      - name: Install Linux Deps
-        run: ./scripts/install-deps.sh
+      - name: apt update
+        run: sudo apt update
+
+      - name: Read apt packages
+        id: apt-packages
+        run: echo "packages=$(cat apt-packages.txt | tr '\n' ' ')" >> $GITHUB_OUTPUT
+
+      - name: Cache/install apt packages
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: ${{ steps.apt-packages.outputs.packages }}
+          version: 1.0
 
       - name: Install Cargo Deps
         run: ./scripts/install-cargo-deps.sh

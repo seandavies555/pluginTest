@@ -6,4 +6,4 @@ xtask = "run --package xtask --release --"
 build_windows = "xwin build --target x86_64-pc-windows-msvc"
 
 [env]
-XWIN_CACHE_DIR = "target/xwin-cache"
+XWIN_CACHE_DIR = ".xwin-cache"

@@ -55,11 +55,8 @@ jobs:
       - name: Test
         run: cargo test
 
-      - name: Audit
-        run: cargo audit
-
-      - name: License check
-        run: cargo deny check licenses
+      - name: License and vuln check
+        run: cargo deny check
 
       - name: Lint Audai UI
         run: npm run lint-check

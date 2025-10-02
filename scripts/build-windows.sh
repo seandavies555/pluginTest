@@ -9,4 +9,4 @@ here=$(cd "$(dirname "$BASH_SOURCE")"; cd -P "$(dirname "$(readlink "$BASH_SOURC
 
 npm install --prefix "${here}/../audai/ui"
 npm run build --prefix "${here}/../audai/ui"
-cargo xtask bundle audai --target x86_64-pc-windows-msvc $1
+cargo xtask bundle audai --target x86_64-pc-windows-msvc $*

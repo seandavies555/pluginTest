@@ -112,20 +112,13 @@ impl RTProcessor {
             return;
         };
 
-        for channel in audio.as_slice() {
-            // TODO copy from send audio to bg
-        }
-
-        for frame in audio.iter_samples() {
-            for (channel_no, sample) in frame.into_iter().enumerate() {
-                // Get the filter taps for this channel
-                if let Some(channel_taps) = self.filter_taps.get_mut(channel_no) {
-                    // Apply each filter in the chain
-                    for (filter_idx, filter_design) in chain.filters.iter().enumerate() {
-                        if let Some(taps) = channel_taps.get_mut(filter_idx) {
-                            *sample = taps.supply_sample_with_design(*sample, filter_design);
-                        }
-                    }
+        for (channel_no, channel) in audio.as_slice().iter_mut().enumerate() {
+            for sample in channel.iter_mut() {
+                // TODO this is dumb. there should be a struct that the filter designs are passed
+                // into that handles this internally.
+                for (filter_no, filter) in chain.filters.iter().enumerate() {
+                    *sample = self.filter_taps[channel_no][filter_no]
+                        .supply_sample_with_design(*sample, filter);
                 }
             }
         }

@@ -14,5 +14,3 @@ packagelist=(
     libxcursor-dev 
 )
 sudo apt-get install ${packagelist[@]} -y --no-install-recommends --no-install-suggests
-
-

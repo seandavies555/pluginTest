@@ -16,12 +16,13 @@
 
 .table {
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 10px;
   color: #fff;
 }
 
 .headerCell {
-  padding: 4px 8px;
+  padding: 2px 6px;
+  padding-top: 0px;
   text-align: left;
   border-bottom: 1px solid #f00;
   color: #f00;
@@ -29,7 +30,8 @@
 }
 
 .headerCellEmpty {
-  padding: 4px 8px;
+  padding: 2px 6px;
+  padding-top: 0px;
   text-align: left;
   border-bottom: 1px solid #f00;
   color: #f00;
@@ -37,7 +39,7 @@
 }
 
 .headerCellScore {
-  padding: 4px 8px;
+  padding: 2px 6px;
   text-align: left;
   border-bottom: 1px solid #f00;
   color: #f00;
@@ -46,7 +48,7 @@
 }
 
 .filterHeader {
-  padding: 4px 8px;
+  padding: 2px 6px;
   text-align: center;
   border-bottom: 1px solid #f00;
   color: #f88;
@@ -55,13 +57,13 @@
 }
 
 .rowLabel {
-  padding: 4px 8px;
+  padding: 2px 6px;
   color: #aaa;
   font-weight: bold;
 }
 
 .dataCell {
-  padding: 4px 8px;
+  padding: 2px 6px;
   text-align: center;
   color: #ddd;
 }

@@ -10,15 +10,6 @@
   display: block;
 }
 
-.graphContainer {
-  flex: 1;
-  position: relative;
-  background: #1a1a1a;
-  border-radius: 5px;
-  border: 1px solid #444;
-  overflow: hidden;
-}
-
 .legendOverlay {
   position: absolute;
   top: 10px;

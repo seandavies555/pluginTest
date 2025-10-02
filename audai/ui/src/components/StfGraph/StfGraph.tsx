@@ -245,13 +245,11 @@ export const StfGraph: React.FC<StfGraphProps> = ({
   }, [width, height, drawGraph]);
 
   return (
-    <div className={styles.graphContainer}>
-      <div className={styles.container}>
-        <canvas ref={canvasRef} className={styles.canvas} />
-        <div className={styles.legendOverlay}>
-          <StfGraphLegend />
-        </div>
-      </div>{' '}
+    <div className={styles.container}>
+      <canvas ref={canvasRef} className={styles.canvas} />
+      <div className={styles.legendOverlay}>
+        <StfGraphLegend />
+      </div>
     </div>
   );
 };

@@ -2,9 +2,8 @@
   display: flex;
   justify-content: flex-start;
   align-items: flex-start;
-  padding: 10px;
   gap: 20px;
-  padding-top: 0;
+ padding: 10px;
 }
 
 .buttonGroup {

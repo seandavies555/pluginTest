@@ -19,10 +19,18 @@ use crate::ui_thread::UiCmd;
 pub const SAMPLE_RATE: usize = 48000;
 pub const RECORDING_LENGTH: usize = 5;
 
-pub const FFT_SIZE: usize = 16384;
+pub const FFT_SIZE: usize = 16384 * 8;
+
+pub const SAMPLES_UNTIL_BETWEEN_FFT: usize = 16384;
 pub const BUFFER_SIZE: usize = RECORDING_LENGTH * SAMPLE_RATE;
 
 pub const RATIO_FOR_OVERLAP: f32 = 1.25;
+
+const DIFF_MAGNIFICATION_POWER: f32 = 2.0;
+
+const SMOOTH_FFT_POINTS_PER_OCTAVE: f32 = 12.0;
+
+const OCT_FRAC: f32 = 1.0 / SMOOTH_FFT_POINTS_PER_OCTAVE;
 
 pub(crate) mod chain;
 mod filter_zone;
@@ -131,8 +139,10 @@ impl BGProcessor {
             self.samples_since_calc += mono_audio.len();
             if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
                 self.compare_aux_with_audio(chain_id);
-                self.samples_since_calc = 0;
+                self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
             }
+        } else {
+            self.samples_since_calc = 0;
         }
     }
 
@@ -205,6 +215,8 @@ impl BGProcessor {
             })
             .collect();
 
+        // TODO should we be averaging numbers in decibels? I think not. My guess is we need to do
+        // the smoothing before conversion to db
         smoothen_fft_octaves(&raw)
     }
 }
@@ -258,9 +270,7 @@ pub fn apply_window(iterator: circular_buffer::Iter<f32>) -> Vec<f32> {
     windowed
 }
 
-const OCT_FRAC: f32 = 1.0 / 6.0;
-
-fn smoothen_fft_octaves(raw: &[FreqValue]) -> Vec<FreqValue> {
+fn smoothen_fft_octaves(raw_spectrum: &[FreqValue]) -> Vec<FreqValue> {
     let fc_min = FC_MIN;
     let fc_max = FC_MAX;
 
@@ -280,18 +290,18 @@ fn smoothen_fft_octaves(raw: &[FreqValue]) -> Vec<FreqValue> {
     for i in 0..(edges.len() - 1) {
         let min = edges[i];
         let max = edges[i + 1];
-        let centre = f32::sqrt(edges[i] * edges[i + 1]);
-        let mut noto_average = 0;
+        let centre = f32::sqrt(min * max);
+        let mut no_in_bin = 0;
         let mut running_total = 0.0;
-        while j < raw.len() && raw[j].freq < max {
-            let thing = raw[j];
-            if thing.freq > min {
-                running_total += thing.value;
-                noto_average += 1;
+        while j < raw_spectrum.len() && raw_spectrum[j].freq < max {
+            let point = raw_spectrum[j];
+            if point.freq > min {
+                running_total += point.value;
+                no_in_bin += 1;
             }
             j += 1;
         }
-        centres.push(FreqValue { freq: centre, value: running_total / noto_average as f32 });
+        centres.push(FreqValue { freq: centre, value: running_total / no_in_bin as f32 });
     }
 
     centres

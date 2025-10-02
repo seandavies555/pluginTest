@@ -1,14 +1,18 @@
 import React from 'react';
-import { FilterInfo as FilterInfoType } from '../../types';
-import styles from './FilterInfo.module.css';
+import { FilterInfo } from '../../types';
+import styles from './BestFiltersInfo.module.css';
 
-interface FilterInfoProps {
-  filters: FilterInfoType[];
+interface BestFiltersInfoProps {
+  filters: FilterInfo[];
+  score: number | null;
 }
 
-export const FilterInfo: React.FC<FilterInfoProps> = ({ filters }) => {
+export const BestFiltersInfo: React.FC<BestFiltersInfoProps> = ({
+  filters,
+  score,
+}) => {
   if (filters.length === 0) {
-    return <div className={styles.emptyState}>No filter chain</div>;
+    return <div className={styles.emptyState}></div>;
   }
 
   const sortedFilters = [...filters].sort((a, b) => a.freq - b.freq);
@@ -18,7 +22,9 @@ export const FilterInfo: React.FC<FilterInfoProps> = ({ filters }) => {
       <table className={styles.table}>
         <thead>
           <tr>
-            <th className={styles.headerCellEmpty}></th>
+            <th className={styles.headerCellScore}>
+              {score !== null ? `${score.toFixed(1)}dB` : ''}
+            </th>
             {sortedFilters.map((_, index) => (
               <th key={index} className={styles.filterHeader}>
                 Filter {index + 1}

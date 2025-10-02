@@ -10,6 +10,15 @@
   display: block;
 }
 
+.graphContainer {
+  flex: 1;
+  position: relative;
+  background: #1a1a1a;
+  border-radius: 5px;
+  border: 1px solid #444;
+  overflow: hidden;
+}
+
 .legendOverlay {
   position: absolute;
   top: 10px;
@@ -19,12 +28,9 @@
 
 .legend {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 8px;
-  padding: 8px 10px;
-  background-color: rgb(26 26 26 / 85%);
-  border: 1px solid #333;
-  border-radius: 4px;
+  background-color: rgb(26 26 26 / 0%);
 }
 
 .legendItem {
@@ -36,7 +42,8 @@
 }
 
 .legendColorGreen,
-.legendColorRed {
+.legendColorRed,
+.legendColorBlue {
   width: 16px;
   height: 16px;
   border-radius: 2px;
@@ -48,4 +55,8 @@
 
 .legendColorRed {
   background-color: #f00;
+}
+
+.legendColorBlue {
+  background-color: #0af;
 }

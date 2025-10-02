@@ -30,7 +30,7 @@ pub(crate) struct Data {
 #[allow(clippy::enum_variant_names)]
 pub(crate) enum UiCmd {
     NewStf { data: Vec<FreqValue> },
-    NewBestChain { chain: FilterChain },
+    NewBestChain { chain: FilterChain, score: f32, diff: Vec<FreqValue> },
     NewDiff { data: f32 },
 }
 
@@ -95,7 +95,9 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                     match thing {
                         UiCmd::NewStf { data } => new_stf = Some(data),
                         UiCmd::NewDiff { data } => new_diff = Some(data),
-                        UiCmd::NewBestChain { chain } => new_best_chain = Some(chain),
+                        UiCmd::NewBestChain { chain, score, diff } => {
+                            new_best_chain = Some((chain, score, diff));
+                        }
                     }
                 }
 
@@ -109,11 +111,15 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                     }));
                 }
 
-                if let Some(chain) = new_best_chain {
+                if let Some((chain, score, diff)) = new_best_chain {
                     // Get transfer function for visualization (20Hz to 20kHz, 48 points per octave)
                     let transfer_fn = chain.get_transfer_function(20, 20000, 48);
                     let chain_points: Vec<(f32, f32)> =
                         transfer_fn.iter().map(|fv| (fv.freq, fv.value)).collect();
+
+                    // Convert diff data to points
+                    let diff_points: Vec<(f32, f32)> =
+                        diff.iter().map(|fv| (fv.freq, fv.value)).collect();
 
                     // Extract filter details for the info panel
                     let filter_details: Vec<_> = chain
@@ -132,6 +138,8 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                     ctx.send_json(json!({
                         "type": "best_chain",
                         "points": chain_points,
+                        "diff": diff_points,
+                        "score": score,
                         "filters": filter_details
                     }));
                 }

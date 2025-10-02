@@ -36,6 +36,15 @@
   font-weight: bold;
 }
 
+.headerCellScore {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid #f00;
+  color: #f00;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
 .filterHeader {
   padding: 4px 8px;
   text-align: center;

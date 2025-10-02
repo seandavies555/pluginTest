@@ -4,10 +4,12 @@ use std::sync::mpsc;
 use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
+use rust_dsp::FreqValue;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
 use uuid::Uuid;
 
 use super::chain::FilterChain;
+use crate::bg_thread::get_avg_aux_spectrum;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
@@ -27,7 +29,7 @@ const MAX_ATTEMPTS: usize = 1000;
 
 pub struct FilterZone {
     chain_pool: IndexMap<Uuid, FilterChain>,
-    current_population_scores: HashMap<Uuid, Vec<f32>>,
+    current_population_scores: HashMap<Uuid, Vec<(f32, Vec<FreqValue>)>>,
     fs: f32,
     current_chain: Option<FilterChain>,
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
@@ -78,13 +80,14 @@ impl FilterZone {
         &mut self,
         score: f32,
         chain_id: Uuid,
+        diff_spectrum: Vec<FreqValue>,
     ) -> Result<(), FilterZoneError> {
-        let current_chain_scores = self.current_population_scores.entry(chain_id).or_default();
+        let current_chain_info = self.current_population_scores.entry(chain_id).or_default();
         if score > SCORE_THRESHOLD {
-            current_chain_scores.push(score);
+            current_chain_info.push((score, diff_spectrum));
         }
 
-        if current_chain_scores.len() == SCORES_NEEDED {
+        if current_chain_info.len() == SCORES_NEEDED {
             let next_index = self
                 .chain_pool
                 .get_index_of(&chain_id)
@@ -126,21 +129,28 @@ impl FilterZone {
             .current_population_scores
             .iter()
             .map(|(id, scores)| {
-                let sum: f32 = scores.iter().sum();
-                (*id, sum)
+                let diffs_for_id: Vec<Vec<FreqValue>> =
+                    scores.iter().map(|(_, diff_spectrums)| diff_spectrums).cloned().collect();
+                let avg_diff = get_avg_aux_spectrum(&diffs_for_id);
+                let sum: f32 = scores.iter().map(|(score, _)| score).sum();
+                (*id, sum, avg_diff)
             })
             .collect();
         sorted_chains.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
 
-        nih_log!("scores are {sorted_chains:?}");
-
-        if let Some(best_chain) = self.chain_pool.get(&sorted_chains.first().unwrap().0) {
-            let _ = self.ui_tx.send(UiCmd::NewBestChain { chain: best_chain.clone() });
+        if let Some((id, score, diff)) = sorted_chains.first()
+            && let Some(best_chain) = self.chain_pool.get(id)
+        {
+            let _ = self.ui_tx.send(UiCmd::NewBestChain {
+                chain: best_chain.clone(),
+                score: *score,
+                diff: diff.clone(),
+            });
         }
 
         let num_promoted = (CHAINS_PER_GENERATION as f32 * PROMOTION_PERCENTAGE).round() as usize;
         let promoted_ids: Vec<Uuid> =
-            sorted_chains.iter().take(num_promoted).map(|(id, _)| *id).collect();
+            sorted_chains.iter().take(num_promoted).map(|(id, _, _)| *id).collect();
 
         nih_log!("Promoting {} chains out of {}", num_promoted, CHAINS_PER_GENERATION);
 

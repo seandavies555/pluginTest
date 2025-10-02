@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { StfGraph } from './components/StfGraph/StfGraph';
-import { FilterInfo } from './components/FilterInfo/FilterInfo';
 import styles from './App.module.css';
 
 import {
@@ -17,12 +16,15 @@ import {
   sendToPlugin,
   FilterInfo as FilterInfoType,
 } from './types';
+import { TopBar } from './components/TopBar/TopBar';
 
 const App: React.FC = () => {
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [stfData, setStfData] = useState<[number, number][]>([]);
   const [chainData, setChainData] = useState<[number, number][]>([]);
+  const [diffData, setDiffData] = useState<[number, number][]>([]);
   const [filters, setFilters] = useState<FilterInfoType[]>([]);
+  const [score, setScore] = useState<number | null>(null);
   const [bypassed, setBypassed] = useState(false);
   const [paused, setPaused] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -66,6 +68,8 @@ const App: React.FC = () => {
       case 'best_chain': {
         const chainMsg = msg as BestChainMessage;
         setChainData(chainMsg.points || []);
+        setDiffData(chainMsg.diff || []);
+        setScore(chainMsg.score);
         setFilters(chainMsg.filters || []);
         break;
       }
@@ -145,38 +149,22 @@ const App: React.FC = () => {
 
   return (
     <div className={styles.container}>
-      <div className={styles.controlsBar}>
-        <div className={styles.buttonGroup}>
-          <button
-            onClick={toggleBypass}
-            className={`${styles.controlButton} ${
-              bypassed ? styles.controlButtonActive : ''
-            }`}
-          >
-            Bypass
-          </button>
+      <TopBar
+        toggleBypass={toggleBypass}
+        bypassed={bypassed}
+        togglePause={togglePause}
+        paused={paused}
+        filters={filters}
+        score={score}
+      />
 
-          <button
-            onClick={togglePause}
-            className={`${styles.controlButton} ${
-              paused ? styles.controlButtonActive : ''
-            }`}
-          >
-            Pause Evolution
-          </button>
-        </div>
-
-        <FilterInfo filters={filters} />
-      </div>
-
-      <div className={styles.graphContainer}>
-        <StfGraph
-          data={stfData}
-          chainData={chainData}
-          width={size.width}
-          height={size.height - 100} // Account for controls height
-        />
-      </div>
+      <StfGraph
+        data={stfData}
+        chainData={chainData}
+        diffData={diffData}
+        width={size.width}
+        height={size.height - 100} // Account for controls height
+      />
 
       {/* Corner resize handle */}
       <div onMouseDown={handleCornerResize} className={styles.resizeHandle}>

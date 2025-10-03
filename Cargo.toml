@@ -1,5 +1,5 @@
 [workspace]
-members = ["audai", "rust_dsp", "xtask"]
+members = ["audai", "rust_dsp", "xtask", "nih_plug_webview"]
 exclude = ["nih-plug"]
 resolver = "3"
 

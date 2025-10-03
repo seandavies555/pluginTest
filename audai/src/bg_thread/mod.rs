@@ -105,20 +105,12 @@ impl BGProcessor {
     }
 
     pub fn handle_audio(&mut self, audio: &[Vec<f32>], aux_inputs: &[Vec<f32>], chain_id: Uuid) {
-        for (i, aux_channel) in aux_inputs.iter().enumerate() {
-            if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
-                aux_buffer.extend_from_slice(aux_channel);
-            }
-        }
-
-        let mono_audio = convert_to_mono(audio);
-
-        self.ref_audio_mono_buffer.extend_from_slice(&mono_audio);
+        self.push_audio_to_buffers(audio, aux_inputs);
 
         // If the chain id related to the audio being passed in doesn't match what we expect. don't
         // use this audio for anything. If evolution is paused we also dont do any calculations.
-        if self.filter_zone.check_chain_id(chain_id) && !self.params.paused.value() {
-            self.samples_since_calc += mono_audio.len();
+        if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
+            self.samples_since_calc += audio[0].len();
             if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
                 self.compare_aux_with_audio(chain_id);
                 self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
@@ -126,6 +118,25 @@ impl BGProcessor {
         } else {
             self.samples_since_calc = 0;
         }
+    }
+
+    fn push_audio_to_buffers(&mut self, audio: &[Vec<f32>], aux_inputs: &[Vec<f32>]) {
+        for (i, aux_channel) in aux_inputs.iter().enumerate() {
+            if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
+                aux_buffer.extend_from_slice(aux_channel);
+            }
+        }
+
+        // Iterator that yields samples from all channels at each position.
+        // Iterates from 0..no_samples
+        let mono_audio = (0..audio[0].len()).map(|sample_idx| {
+            // Iterate across the list of channels, returning the nth sample from each.
+            let nth_samples = audio.iter().map(|channel| channel[sample_idx]);
+            // Sum the nth samples, and divide by how many samples we summed to avoid going over 1.
+            nth_samples.sum::<f32>() / audio.len() as f32
+        });
+
+        self.ref_audio_mono_buffer.extend(mono_audio);
     }
 
     pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) {
@@ -226,6 +237,7 @@ fn get_avg(thing: &[FreqValue]) -> f32 {
 }
 
 fn linear_to_dbfs(value: f32) -> f32 {
+    const MIN_DB: f32 = -144.0;
     let no = 20.0 * f32::log10(value);
 
     if !no.is_normal() {
@@ -239,21 +251,4 @@ fn linear_to_dbfs(value: f32) -> f32 {
         }
     }
     no
-}
-const MIN_DB: f32 = -144.0;
-
-fn convert_to_mono(audio: &[Vec<f32>]) -> Vec<f32> {
-    let mut output = Vec::new();
-    let no_channels = audio.len();
-    let no_samples = audio[0].len();
-    for i in 0..no_samples {
-        let mut avg = 0.0;
-
-        for channel in audio.iter().take(no_channels) {
-            avg += channel[i];
-        }
-
-        output.push(avg / no_channels as f32);
-    }
-    output
 }

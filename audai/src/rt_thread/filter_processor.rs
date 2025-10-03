@@ -73,7 +73,8 @@ impl FilterChainTaps {
     }
 
     /// Process a sample through all filters in sequence
-    pub fn process_sample(&mut self, mut sample: f32, filter_designs: &[FilterDesign]) -> f32 {
+    pub fn process_sample(&mut self, sample: f32, filter_designs: &[FilterDesign]) -> f32 {
+        let mut sample = sample;
         for (filter_taps, filter_design) in self.taps.iter_mut().zip(filter_designs.iter()) {
             sample = filter_taps.supply_sample_with_design(sample, filter_design);
         }

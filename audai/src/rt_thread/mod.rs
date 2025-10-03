@@ -3,6 +3,7 @@ mod filter_processor;
 use std::f32;
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use filter_processor::FilterProcessor;
 use nih_plug::prelude::*;
@@ -26,6 +27,7 @@ pub struct RTProcessor {
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
     filter_processor: FilterProcessor,
+    fs: f32,
 }
 
 impl RTProcessor {
@@ -63,18 +65,27 @@ impl RTProcessor {
             _handle: handle,
             rx: audio_processor_rx,
             filter_processor: FilterProcessor::new(num_channels),
+            fs: buffer_config.sample_rate,
         }
     }
 
     /// Supply audio to the audio processor.
     pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+        let start = Instant::now();
+
+        let deadline_us = 1000.0 * 1000.0 * audio.samples() as f32 / self.fs;
+
         if self._handle.is_finished() {
             nih_log!("other thread has stopped");
         }
 
         self.apply_current_filters_to_audio(audio);
 
+        let time_after_applying_filters = start.elapsed();
+
         self.send_audio_to_bg(audio, aux_inputs);
+
+        let time_after_sending_audio = start.elapsed();
 
         while let Ok(cmd) = self.rx.try_recv() {
             match cmd {
@@ -82,6 +93,20 @@ impl RTProcessor {
                     self.handle_new_chain(filter_chain);
                 }
             }
+        }
+
+        let time_after_handling_commands = start.elapsed();
+        if time_after_handling_commands.as_micros() as f32 > deadline_us {
+            nih_log!(
+                "missed deadline of {:.0}, took {}",
+                deadline_us,
+                time_after_handling_commands.as_micros()
+            );
+            nih_log!(
+                "after filters {}, after sending {}",
+                time_after_applying_filters.as_micros(),
+                time_after_sending_audio.as_micros()
+            );
         }
     }
 

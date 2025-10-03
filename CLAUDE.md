@@ -269,3 +269,5 @@ MIT License (see individual Cargo.toml files)
 - **NIH-plug docs**: https://github.com/robbert-vdh/nih-plug
 - **VST3 SDK**: https://steinbergmedia.github.io/vst3_dev_portal/
 - **Per-plugin docs**: See `CLAUDE.md` in `audai/` and `rust_dsp/` directories
+- The UI code for audai is in the ui subfolder, you should never attempt to read gui.html
+- run the run-lints.sh script in the lints folder when a task is complete to check for any issues

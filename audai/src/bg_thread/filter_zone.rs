@@ -236,7 +236,7 @@ impl FilterZone {
         }
     }
 
-    pub(crate) fn check_chain_id(&self, chain_id: Uuid) -> bool {
+    pub(crate) fn chain_id_matches(&self, chain_id: Uuid) -> bool {
         if let Some(current_chain) = &self.current_chain
             && chain_id == current_chain.id
         {

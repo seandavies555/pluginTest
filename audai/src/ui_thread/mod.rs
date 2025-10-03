@@ -91,8 +91,8 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                 let mut new_stf = None;
                 let mut new_diff = None;
                 let mut new_best_chain = None;
-                while let Ok(thing) = receiver.try_recv() {
-                    match thing {
+                while let Ok(ui_cmd) = receiver.try_recv() {
+                    match ui_cmd {
                         UiCmd::NewStf { data } => new_stf = Some(data),
                         UiCmd::NewDiff { data } => new_diff = Some(data),
                         UiCmd::NewBestChain { chain, score, diff } => {

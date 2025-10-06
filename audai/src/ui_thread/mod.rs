@@ -42,7 +42,6 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
             println!("keyboard event: {event:#?}");
             event.key == Key::Escape
         })
-        .with_mouse_handler(mouse_handler)
         .with_event_loop(move |ctx, setter, window| {
             while let Ok(value) = ctx.next_event() {
                 if let Ok(action) = serde_json::from_value(value) {
@@ -151,28 +150,4 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
         });
 
     Box::new(editor)
-}
-
-fn mouse_handler(event: MouseEvent) -> EventStatus {
-    match event {
-        MouseEvent::DragEntered { .. } => {
-            println!("drag entered");
-            EventStatus::AcceptDrop(DropEffect::Copy)
-        }
-        MouseEvent::DragMoved { .. } => {
-            println!("drag moved");
-            EventStatus::AcceptDrop(DropEffect::Copy)
-        }
-        MouseEvent::DragLeft => {
-            println!("drag left");
-            EventStatus::Ignored
-        }
-        MouseEvent::DragDropped { data, .. } => {
-            if let DropData::Files(files) = data {
-                println!("drag dropped: {files:?}");
-            }
-            EventStatus::AcceptDrop(DropEffect::Copy)
-        }
-        _ => EventStatus::Ignored,
-    }
 }

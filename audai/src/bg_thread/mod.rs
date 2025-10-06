@@ -170,6 +170,14 @@ impl BGProcessor {
 
         let avg_aux_spectrum = get_avg_aux_spectrum(&aux_spectrums);
 
+        if ref_spectrum.len() != avg_aux_spectrum.len() {
+            nih_log!(
+                "avg aux and ref spectrum different lengths {} {}",
+                avg_aux_spectrum.len(),
+                ref_spectrum.len()
+            );
+        }
+
         let diff_spectrum: Vec<FreqValue> = avg_aux_spectrum
             .iter()
             .enumerate()

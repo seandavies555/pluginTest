@@ -135,7 +135,8 @@ impl FilterZone {
                 let diffs_for_id: Vec<Vec<FreqValue>> =
                     scores.iter().map(|(_, diff_spectrums)| diff_spectrums).cloned().collect();
                 let avg_diff = get_avg_aux_spectrum(&diffs_for_id);
-                let sum: f32 = scores.iter().map(|(score, _)| score).sum();
+                let sum: f32 =
+                    scores.iter().map(|(score, _)| score).sum::<f32>() / scores.len() as f32;
                 (*id, sum, avg_diff)
             })
             .collect();

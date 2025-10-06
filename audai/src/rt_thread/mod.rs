@@ -94,7 +94,7 @@ impl RTProcessor {
             filter_processor: FilterProcessor::new(num_channels),
             fs: buffer_config.sample_rate,
             bg_tx,
-            counter: 1,
+            counter: 0,
         }
     }
 

@@ -52,15 +52,9 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
             if let Ok(action) = serde_json::from_value(value) {
                 match action {
                     Action::SetSize { width, height } => {
-                        let new_height = match height >= MIN_HEIGHT {
-                            true => height,
-                            false => MIN_HEIGHT,
-                        };
+                        let new_height = if height >= MIN_HEIGHT { height } else { MIN_HEIGHT };
 
-                        let new_width = match width >= MIN_WIDTH {
-                            true => width,
-                            false => MIN_WIDTH,
-                        };
+                        let new_width = if width >= MIN_WIDTH { width } else { MIN_WIDTH };
 
                         ctx.resize(window, new_width, new_height);
                     }

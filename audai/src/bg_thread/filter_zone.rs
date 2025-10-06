@@ -16,7 +16,7 @@ use crate::ui_thread::UiCmd;
 
 pub const CHAINS_PER_GENERATION: usize = 20;
 
-pub const FILTERS_PER_CHAIN: usize = 10;
+pub const FILTERS_PER_CHAIN: usize = 5;
 
 pub const SCORES_NEEDED: usize = 10;
 

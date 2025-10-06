@@ -45,7 +45,9 @@ test.describe('Audai UI Rendering', () => {
     // await expect(page.locator('.top-bar')).toBeVisible();
   });
 
-  test('should capture UI with headed mode for inspection', async ({ page }) => {
+  test('should capture UI with headed mode for inspection', async ({
+    page,
+  }) => {
     // This test is useful when running with --headed flag
     const consoleMessages: string[] = [];
 

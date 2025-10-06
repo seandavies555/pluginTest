@@ -1,12 +1,11 @@
-const esbuild = require('esbuild');
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
+import esbuild from 'esbuild';
+import http from 'http';
+import fs from 'fs';
 
 const PORT = 3000;
 
 // Create esbuild context for dev server
-async function startDevServer() {
+async function startDevServer(): Promise<void> {
   // Build the bundle first
   const result = await esbuild.build({
     entryPoints: ['src/index.tsx'],
@@ -24,7 +23,7 @@ async function startDevServer() {
   let js = '';
   let css = '';
 
-  for (const file of result.outputFiles) {
+  for (const file of result.outputFiles ?? []) {
     if (file.path.endsWith('.js')) {
       js = file.text;
     } else if (file.path.endsWith('.css')) {
@@ -39,9 +38,15 @@ async function startDevServer() {
       let finalHtml = html;
 
       if (css) {
-        finalHtml = finalHtml.replace('</head>', `<style>${css}</style>\n</head>`);
+        finalHtml = finalHtml.replace(
+          '</head>',
+          `<style>${css}</style>\n</head>`
+        );
       }
-      finalHtml = finalHtml.replace('</body>', `<script>${js}</script>\n</body>`);
+      finalHtml = finalHtml.replace(
+        '</body>',
+        `<script>${js}</script>\n</body>`
+      );
 
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end(finalHtml);
@@ -64,7 +69,7 @@ async function startDevServer() {
   });
 }
 
-startDevServer().catch((error) => {
+startDevServer().catch((error: unknown) => {
   console.error('Failed to start dev server:', error);
   process.exit(1);
 });

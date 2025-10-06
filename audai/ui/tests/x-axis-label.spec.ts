@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('X-Axis Label Visibility with Filters', () => {
-  test('should show x-axis label when filters are displayed', async ({ page }) => {
+  test('should show x-axis label when filters are displayed', async ({
+    page,
+  }) => {
     // Set viewport to match expected plugin window size
     await page.setViewportSize({ width: 800, height: 600 });
 
@@ -24,7 +26,7 @@ test.describe('X-Axis Label Visibility with Filters', () => {
     // Mock plugin messages with filters data
     await page.evaluate(() => {
       // Mock sendToPlugin function
-      window.sendToPlugin = (action: any) => {
+      window.sendToPlugin = (action: Record<string, unknown>) => {
         console.log('Mock sendToPlugin called with:', JSON.stringify(action));
       };
 
@@ -155,7 +157,7 @@ test.describe('X-Axis Label Visibility with Filters', () => {
 
     // Mock only STF data without filters
     await page.evaluate(() => {
-      window.sendToPlugin = (action: any) => {
+      window.sendToPlugin = (action: Record<string, unknown>) => {
         console.log('Mock sendToPlugin:', JSON.stringify(action));
       };
 

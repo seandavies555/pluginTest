@@ -25,9 +25,11 @@ impl FilterProcessor {
 
         // Preserve existing taps if chain size matches, otherwise reinitialize
         if self.need_to_reinitialise(num_filters) {
+            // TODO: fix allocation
             // Reinitialize taps: one FilterChainTaps per channel
             self.channel_taps = Vec::new();
             for _ in 0..self.num_channels {
+                // TODO: fix allocation
                 self.channel_taps.push(FilterChainTaps::new(num_filters));
             }
         }
@@ -69,6 +71,7 @@ pub(crate) struct FilterChainTaps {
 impl FilterChainTaps {
     /// Create a new filter chain with the specified number of filters
     pub fn new(num_filters: usize) -> Self {
+        // TODO: fix allocation
         Self { taps: vec![FilterTaps::new(); num_filters] }
     }
 

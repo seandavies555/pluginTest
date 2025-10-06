@@ -97,11 +97,13 @@ impl RTProcessor {
 
         let time_after_handling_commands = start.elapsed();
         if time_after_handling_commands.as_micros() as f32 > deadline_us {
+            // TODO: fix allocation - nih_log! may allocate for formatting
             nih_log!(
                 "missed deadline of {:.0}, took {}",
                 deadline_us,
                 time_after_handling_commands.as_micros()
             );
+            // TODO: fix allocation - nih_log! may allocate for formatting
             nih_log!(
                 "after filters {}, after sending {}",
                 time_after_applying_filters.as_micros(),
@@ -119,14 +121,18 @@ impl RTProcessor {
     }
 
     pub fn send_audio_to_bg(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
+        // TODO: fix allocation
         let mut channels = Vec::new();
         for channel in audio.as_slice_immutable() {
+            // TODO: fix allocation
             channels.push(channel.to_vec());
         }
 
+        // TODO: fix allocation
         let mut auxs = Vec::new();
         for aux_input in aux_inputs.inputs.iter() {
             for channel in aux_input.as_slice_immutable() {
+                // TODO: fix allocation
                 auxs.push(channel.to_vec());
             }
         }

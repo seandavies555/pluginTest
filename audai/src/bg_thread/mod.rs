@@ -33,7 +33,7 @@ pub struct BGProcessor {
     /// Contains the monoed audio that we are using as our reference.
     ref_audio_mono_buffer: Box<CircularBuffer<BUFFER_SIZE, f32>>,
 
-    rx: mpsc::Receiver<BGCmd>,
+    audio_rx: triple_buffer::Output<AudioToBg>,
 
     samples_since_calc: usize,
 
@@ -49,19 +49,24 @@ pub struct BGProcessor {
     fft_zone: FftZone,
 }
 
-#[derive(Debug)]
-pub(crate) enum BGCmd {
-    Audio { audio: Vec<Vec<f32>>, aux_inputs: Vec<Vec<f32>>, chain_id: Uuid },
+#[derive(Debug, Clone)]
+pub(crate) struct AudioToBg {
+    pub(crate) audio: Vec<Vec<f32>>,
+    pub(crate) audio_samples: usize,
+    pub(crate) aux_inputs: Vec<Vec<f32>>,
+    pub(crate) aux_samples: usize,
+    pub(crate) chain_id: Option<Uuid>,
+    pub(crate) counter: usize,
 }
 
 impl BGProcessor {
     pub(crate) fn new(
         no_aux_buffers: usize,
         fs: f32,
-        rx: mpsc::Receiver<BGCmd>,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
         params: Arc<AudaiParams>,
+        audio_rx: triple_buffer::Output<AudioToBg>,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
@@ -79,8 +84,8 @@ impl BGProcessor {
         Self {
             aux_circular_buffers,
             ref_audio_mono_buffer,
+            audio_rx,
 
-            rx,
             ui_tx,
             audio_processor_tx,
             samples_since_calc: 0,
@@ -92,44 +97,39 @@ impl BGProcessor {
 
     pub fn main(&mut self) {
         loop {
-            while let Ok(message) = self.rx.try_recv() {
-                match message {
-                    BGCmd::Audio { audio, aux_inputs, chain_id } => {
-                        self.handle_audio(&audio, &aux_inputs, chain_id);
-                    }
-                }
+            if self.updated_audio_available() {
+                self.handle_new_audio();
             }
 
             sleep(Duration::from_millis(10));
         }
     }
 
-    pub fn handle_audio(&mut self, audio: &[Vec<f32>], aux_inputs: &[Vec<f32>], chain_id: Uuid) {
-        self.push_audio_to_buffers(audio, aux_inputs);
-
-        // If the chain id related to the audio being passed in doesn't match what we expect. don't
-        // use this audio for anything. If evolution is paused we also dont do any calculations.
-        if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
-            self.samples_since_calc += audio[0].len();
-            if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
-                self.compare_aux_with_audio(chain_id);
-                self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
-            }
-        } else {
-            self.samples_since_calc = 0;
+    fn updated_audio_available(&mut self) -> bool {
+        let prev_counter = self.audio_rx.peek_output_buffer().counter;
+        self.audio_rx.update();
+        let new_counter = self.audio_rx.peek_output_buffer().counter;
+        let diff = new_counter - prev_counter;
+        if diff > 1 {
+            nih_log!("Missed audio buffer, diff was {}", diff);
         }
+        diff != 0
     }
 
-    fn push_audio_to_buffers(&mut self, audio: &[Vec<f32>], aux_inputs: &[Vec<f32>]) {
+    fn handle_new_audio(&mut self) {
+        let audio = self.audio_rx.peek_output_buffer();
+        let new_samples = self.audio_rx.peek_output_buffer().audio_samples;
+        let aux_inputs = &audio.aux_inputs;
+        let audio = &audio.audio;
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
-                aux_buffer.extend_from_slice(aux_channel);
+                aux_buffer.extend_from_slice(&aux_channel[0..new_samples]);
             }
         }
 
         // Iterator that yields samples from all channels at each position.
         // Iterates from 0..no_samples
-        let mono_audio = (0..audio[0].len()).map(|sample_idx| {
+        let mono_audio = (0..new_samples).map(|sample_idx| {
             // Iterate across the list of channels, returning the nth sample from each.
             let nth_samples = audio.iter().map(|channel| channel[sample_idx]);
             // Sum the nth samples, and divide by how many samples we summed to avoid going over 1.
@@ -137,6 +137,17 @@ impl BGProcessor {
         });
 
         self.ref_audio_mono_buffer.extend(mono_audio);
+
+        let chain_id = self.audio_rx.peek_output_buffer().chain_id;
+        if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
+            self.samples_since_calc += new_samples;
+            if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
+                self.compare_aux_with_audio(chain_id.unwrap());
+                self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
+            }
+        } else {
+            self.samples_since_calc = 0;
+        }
     }
 
     pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) {

@@ -62,7 +62,7 @@ pub fn fft_audio(audio: &[f32], sample_rate: f32) -> Vec<FreqValue> {
         .map(|(i, linear_value)| FreqValue {
             freq: i as f32 * freq_increment,
             // divide by spectrum length or audio length?
-            value: 20.0 * f32::log10(linear_value.abs() / spectrum.len() as f32),
+            magnitude: 20.0 * f32::log10(linear_value.abs() / spectrum.len() as f32),
         })
         .collect()
 }
@@ -70,5 +70,5 @@ pub fn fft_audio(audio: &[f32], sample_rate: f32) -> Vec<FreqValue> {
 #[derive(Debug, Clone, Copy)]
 pub struct FreqValue {
     pub freq: f32,
-    pub value: f32,
+    pub magnitude: f32,
 }

@@ -102,7 +102,7 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
 
                 if let Some(stf) = new_stf {
                     let stf_points: Vec<(f32, f32)> =
-                        stf.iter().map(|fv| (fv.freq, fv.value)).collect();
+                        stf.iter().map(|fv| (fv.freq, fv.magnitude)).collect();
 
                     ctx.send_json(json!({
                         "type": "stf_data",
@@ -114,11 +114,11 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                     // Get transfer function for visualization (20Hz to 20kHz, 48 points per octave)
                     let transfer_fn = chain.get_transfer_function(20, 20000, 48);
                     let chain_points: Vec<(f32, f32)> =
-                        transfer_fn.iter().map(|fv| (fv.freq, fv.value)).collect();
+                        transfer_fn.iter().map(|fv| (fv.freq, fv.magnitude)).collect();
 
                     // Convert diff data to points
                     let diff_points: Vec<(f32, f32)> =
-                        diff.iter().map(|fv| (fv.freq, fv.value)).collect();
+                        diff.iter().map(|fv| (fv.freq, fv.magnitude)).collect();
 
                     // Extract filter details for the info panel
                     let filter_details: Vec<_> = chain

@@ -29,7 +29,8 @@ allow = [
     "ISC",
     "Unicode-3.0",
     "Zlib",
-    "GPL-3.0-only"
+    "GPL-3.0-only",
+    "MPL-2.0"
 ]
 confidence-threshold = 0.8
 exceptions = []

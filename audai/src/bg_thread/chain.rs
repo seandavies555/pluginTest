@@ -31,7 +31,7 @@ impl FilterChain {
             let power = i as f32 * (1.0 / values_per_octave as f32);
             let freq = 20.0 * f32::powf(2.0, power);
             let response = self.get_transfer_function_at_f(freq);
-            freqs.push(FreqValue { freq, value: response });
+            freqs.push(FreqValue { freq, magnitude: response });
         }
 
         freqs

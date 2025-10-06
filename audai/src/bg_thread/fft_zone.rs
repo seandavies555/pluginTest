@@ -37,7 +37,7 @@ impl FftZone {
         let scratch_vec = planned_fft.make_scratch_vec();
         let mut db_values = Vec::with_capacity(spectrum.len());
         for _ in 0..spectrum.len() {
-            db_values.push(FreqValue { freq: 0.0, value: 0.0 });
+            db_values.push(FreqValue { freq: 0.0, magnitude: 0.0 });
         }
         Self {
             _planner: planner,
@@ -84,47 +84,43 @@ impl FftZone {
 
         for (i, linear_value) in self.spectrum.iter().enumerate() {
             let db_value = linear_to_dbfs(linear_value.abs() / self.spectrum.len() as f32);
-            self.db_values[i] = FreqValue { freq: i as f32 * freq_increment, value: db_value };
+            self.db_values[i] = FreqValue { freq: i as f32 * freq_increment, magnitude: db_value };
         }
     }
 
     fn smoothen_audio(&mut self) -> Vec<FreqValue> {
-        let mut edge_index = 1;
         let mut value_index = 0;
         let mut lower_edge = FC_MIN as f32;
-        let mut upper_edge = FC_MIN as f32 * f32::powf(2.0, edge_index as f32 * OCT_FRAC);
+        let mut upper_edge = FC_MIN as f32 * f32::powf(2.0, OCT_FRAC);
 
         let mut results = Vec::new();
         let mut running_total = 0.0;
         let mut no_averaged = 0;
 
-        while value_index < self.db_values.len() && self.db_values[value_index].freq < FC_MAX as f32
-        {
+        // While we still have values and we're in the range we care about.
+        while value_index < self.db_values.len() && lower_edge < FC_MAX as f32 {
             let value = self.db_values[value_index];
 
+            // If we're out of the range for this bin, move to the next bin.
             if value.freq > upper_edge {
                 results.push(FreqValue {
-                    value: running_total / no_averaged as f32,
+                    magnitude: running_total / no_averaged as f32,
                     freq: f32::sqrt(lower_edge * upper_edge),
                 });
                 running_total = 0.0;
                 no_averaged = 0;
-
-                lower_edge = FC_MIN as f32 * f32::powf(2.0, edge_index as f32 * OCT_FRAC);
-                edge_index += 1;
-                upper_edge = FC_MIN as f32 * f32::powf(2.0, edge_index as f32 * OCT_FRAC);
-            } else if value.freq > lower_edge {
-                running_total += value.value;
-                no_averaged += 1;
-                value_index += 1;
-            } else {
-                value_index += 1;
+                lower_edge = upper_edge;
+                upper_edge = lower_edge * f32::powf(2.0, OCT_FRAC);
             }
+            // only count the value if its in the range we care about.
+            if value.freq > lower_edge {
+                running_total += value.magnitude;
+                no_averaged += 1;
+            }
+            // increment the index.
+            value_index += 1;
         }
-        // results.push(FreqValue {
-        //     value: running_total / no_averaged as f32,
-        //     freq: f32::sqrt(lower_edge * upper_edge),
-        // });
+
         results
     }
 }

@@ -12,6 +12,8 @@ use serde_json::json;
 use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
 
+const MIN_HEIGHT: u32 = 600;
+const MIN_WIDTH: u32 = 800;
 #[derive(Deserialize)]
 #[serde(tag = "type")]
 enum Action {
@@ -35,119 +37,126 @@ pub(crate) enum UiCmd {
 }
 
 pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Editor> {
-    let editor = WebViewEditor::new(HTMLSource::String(include_str!("../gui.html")), (800, 600))
-        .with_background_color((150, 150, 150, 255))
-        .with_developer_mode(true)
-        .with_keyboard_handler(move |event| {
-            println!("keyboard event: {event:#?}");
-            event.key == Key::Escape
-        })
-        .with_event_loop(move |ctx, setter, window| {
-            while let Ok(value) = ctx.next_event() {
-                if let Ok(action) = serde_json::from_value(value) {
-                    match action {
-                        Action::SetSize { width, height } => {
-                            ctx.resize(window, width, height);
-                        }
-                        Action::Init => {
-                            ctx.send_json(json!({
-                                "type": "set_size",
-                                "width": ctx.width.load(Ordering::Relaxed),
-                                "height": ctx.height.load(Ordering::Relaxed)
-                            }));
-                            ctx.send_json(json!({
-                                "type": "bypass_state",
-                                "bypassed": params.bypass.value()
-                            }));
-                            ctx.send_json(json!({
-                                "type": "pause_state",
-                                "paused": params.paused.value()
-                            }));
-                        }
-                        Action::SetBypass { bypassed } => {
-                            setter.set_parameter(&params.bypass, bypassed);
-                            ctx.send_json(json!({
-                                "type": "bypass_state",
-                                "bypassed": bypassed
-                            }));
-                        }
-                        Action::SetPause { paused } => {
-                            setter.set_parameter(&params.paused, paused);
-                            ctx.send_json(json!({
-                                "type": "pause_state",
-                                "paused": paused
-                            }));
-                        }
+    let editor = WebViewEditor::new(
+        HTMLSource::String(include_str!("../gui.html")),
+        (MIN_WIDTH, MIN_HEIGHT),
+    )
+    .with_background_color((150, 150, 150, 255))
+    .with_developer_mode(true)
+    .with_keyboard_handler(move |event| {
+        println!("keyboard event: {event:#?}");
+        event.key == Key::Escape
+    })
+    .with_event_loop(move |ctx, setter, window| {
+        while let Ok(value) = ctx.next_event() {
+            if let Ok(action) = serde_json::from_value(value) {
+                match action {
+                    Action::SetSize { width, height } => {
+                        let new_height = if height >= MIN_HEIGHT { height } else { MIN_HEIGHT };
+
+                        let new_width = if width >= MIN_WIDTH { width } else { MIN_WIDTH };
+
+                        ctx.resize(window, new_width, new_height);
                     }
-                } else {
-                    panic!("Invalid action received from web UI.")
+                    Action::Init => {
+                        ctx.send_json(json!({
+                            "type": "set_size",
+                            "width": ctx.width.load(Ordering::Relaxed),
+                            "height": ctx.height.load(Ordering::Relaxed)
+                        }));
+                        ctx.send_json(json!({
+                            "type": "bypass_state",
+                            "bypassed": params.bypass.value()
+                        }));
+                        ctx.send_json(json!({
+                            "type": "pause_state",
+                            "paused": params.paused.value()
+                        }));
+                    }
+                    Action::SetBypass { bypassed } => {
+                        setter.set_parameter(&params.bypass, bypassed);
+                        ctx.send_json(json!({
+                            "type": "bypass_state",
+                            "bypassed": bypassed
+                        }));
+                    }
+                    Action::SetPause { paused } => {
+                        setter.set_parameter(&params.paused, paused);
+                        ctx.send_json(json!({
+                            "type": "pause_state",
+                            "paused": paused
+                        }));
+                    }
+                }
+            } else {
+                panic!("Invalid action received from web UI.")
+            }
+        }
+
+        if let Some(mut lock) = editor_data.ui_receiver.try_lock_for(Duration::from_millis(50))
+            && let Some(ref mut receiver) = *lock
+        {
+            let mut new_stf = None;
+            let mut new_diff = None;
+            let mut new_best_chain = None;
+            while let Ok(ui_cmd) = receiver.try_recv() {
+                match ui_cmd {
+                    UiCmd::NewStf { data } => new_stf = Some(data),
+                    UiCmd::NewDiff { data } => new_diff = Some(data),
+                    UiCmd::NewBestChain { chain, score, diff } => {
+                        new_best_chain = Some((chain, score, diff));
+                    }
                 }
             }
 
-            if let Some(mut lock) = editor_data.ui_receiver.try_lock_for(Duration::from_millis(50))
-                && let Some(ref mut receiver) = *lock
-            {
-                let mut new_stf = None;
-                let mut new_diff = None;
-                let mut new_best_chain = None;
-                while let Ok(ui_cmd) = receiver.try_recv() {
-                    match ui_cmd {
-                        UiCmd::NewStf { data } => new_stf = Some(data),
-                        UiCmd::NewDiff { data } => new_diff = Some(data),
-                        UiCmd::NewBestChain { chain, score, diff } => {
-                            new_best_chain = Some((chain, score, diff));
-                        }
-                    }
-                }
+            if let Some(stf) = new_stf {
+                let stf_points: Vec<(f32, f32)> =
+                    stf.iter().map(|fv| (fv.freq, fv.magnitude)).collect();
 
-                if let Some(stf) = new_stf {
-                    let stf_points: Vec<(f32, f32)> =
-                        stf.iter().map(|fv| (fv.freq, fv.value)).collect();
+                ctx.send_json(json!({
+                    "type": "stf_data",
+                    "points": stf_points
+                }));
+            }
 
-                    ctx.send_json(json!({
-                        "type": "stf_data",
-                        "points": stf_points
-                    }));
-                }
+            if let Some((chain, score, diff)) = new_best_chain {
+                // Get transfer function for visualization (20Hz to 20kHz, 48 points per octave)
+                let transfer_fn = chain.get_transfer_function(20, 20000, 48);
+                let chain_points: Vec<(f32, f32)> =
+                    transfer_fn.iter().map(|fv| (fv.freq, fv.magnitude)).collect();
 
-                if let Some((chain, score, diff)) = new_best_chain {
-                    // Get transfer function for visualization (20Hz to 20kHz, 48 points per octave)
-                    let transfer_fn = chain.get_transfer_function(20, 20000, 48);
-                    let chain_points: Vec<(f32, f32)> =
-                        transfer_fn.iter().map(|fv| (fv.freq, fv.value)).collect();
+                // Convert diff data to points
+                let diff_points: Vec<(f32, f32)> =
+                    diff.iter().map(|fv| (fv.freq, fv.magnitude)).collect();
 
-                    // Convert diff data to points
-                    let diff_points: Vec<(f32, f32)> =
-                        diff.iter().map(|fv| (fv.freq, fv.value)).collect();
-
-                    // Extract filter details for the info panel
-                    let filter_details: Vec<_> = chain
-                        .filters
-                        .iter()
-                        .map(|filter| {
-                            json!({
-                                "freq": filter.freq,
-                                "gain": filter.gain,
-                                "q": filter.q,
-                                "type": format!("{:?}", filter.filter_type)
-                            })
+                // Extract filter details for the info panel
+                let filter_details: Vec<_> = chain
+                    .filters
+                    .iter()
+                    .map(|filter| {
+                        json!({
+                            "freq": filter.freq,
+                            "gain": filter.gain,
+                            "q": filter.q,
+                            "type": format!("{:?}", filter.filter_type)
                         })
-                        .collect();
+                    })
+                    .collect();
 
-                    ctx.send_json(json!({
-                        "type": "best_chain",
-                        "points": chain_points,
-                        "diff": diff_points,
-                        "score": score,
-                        "filters": filter_details
-                    }));
-                }
-
-                if let Some(data) = new_diff {
-                    editor_data.diff.store(data, Ordering::Relaxed);
-                }
+                ctx.send_json(json!({
+                    "type": "best_chain",
+                    "points": chain_points,
+                    "diff": diff_points,
+                    "score": score,
+                    "filters": filter_details
+                }));
             }
-        });
+
+            if let Some(data) = new_diff {
+                editor_data.diff.store(data, Ordering::Relaxed);
+            }
+        }
+    });
 
     Box::new(editor)
 }

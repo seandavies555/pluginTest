@@ -7,27 +7,34 @@ use std::time::Instant;
 
 use filter_processor::FilterProcessor;
 use nih_plug::prelude::*;
+use triple_buffer::triple_buffer;
 
 use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
-use crate::bg_thread::{BGCmd, BGProcessor};
+use crate::bg_thread::{AudioToBg, BGProcessor};
 use crate::ui_thread::UiCmd;
 
 pub(crate) const TWO_PI: f32 = f32::consts::PI * 2.0;
+
+const MAX_AUDIO: usize = 7068;
+const MAX_AUX: usize = 2;
 
 pub(crate) enum AudioProcessorCmd {
     NewChain(FilterChain),
 }
 
 pub struct RTProcessor {
-    buffer_zone_tx: mpsc::Sender<BGCmd>,
-
     _handle: JoinHandle<()>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
+    bg_tx: triple_buffer::Input<AudioToBg>,
+
     filter_processor: FilterProcessor,
+
     fs: f32,
+
+    counter: usize,
 }
 
 impl RTProcessor {
@@ -45,27 +52,49 @@ impl RTProcessor {
 
         let num_channels = audio_io_layout.main_output_channels.map_or(2, |c| c.get() as usize);
 
-        let (buffer_zone_tx, buffer_zone_rx) = mpsc::channel();
         let (audio_processor_tx, audio_processor_rx) = mpsc::channel();
+
+        let mut audio_channels = Vec::new();
+
+        let mut aux_channels = Vec::new();
+
+        for _ in 0..num_channels {
+            let audio = vec![0.0; MAX_AUDIO];
+            audio_channels.push(audio);
+        }
+
+        for _ in 0..MAX_AUX {
+            aux_channels.push(vec![0.0; MAX_AUDIO]);
+        }
+
+        let (bg_tx, bg_rx) = triple_buffer(&AudioToBg {
+            audio: audio_channels,
+            aux_inputs: aux_channels,
+            chain_id: None,
+            audio_samples: 0,
+            aux_samples: 0,
+            counter: 0,
+        });
 
         let handle = std::thread::spawn(move || {
             let mut buffer_zone = BGProcessor::new(
                 no_of_aux,
                 buffer_config.sample_rate,
-                buffer_zone_rx,
                 audio_processor_tx,
                 ui_tx,
                 params,
+                bg_rx,
             );
             buffer_zone.main();
         });
 
         Self {
-            buffer_zone_tx,
             _handle: handle,
             rx: audio_processor_rx,
             filter_processor: FilterProcessor::new(num_channels),
             fs: buffer_config.sample_rate,
+            bg_tx,
+            counter: 0,
         }
     }
 
@@ -97,11 +126,13 @@ impl RTProcessor {
 
         let time_after_handling_commands = start.elapsed();
         if time_after_handling_commands.as_micros() as f32 > deadline_us {
+            // TODO: fix allocation - nih_log! may allocate for formatting
             nih_log!(
                 "missed deadline of {:.0}, took {}",
                 deadline_us,
                 time_after_handling_commands.as_micros()
             );
+            // TODO: fix allocation - nih_log! may allocate for formatting
             nih_log!(
                 "after filters {}, after sending {}",
                 time_after_applying_filters.as_micros(),
@@ -119,28 +150,27 @@ impl RTProcessor {
     }
 
     pub fn send_audio_to_bg(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
-        let mut channels = Vec::new();
-        for channel in audio.as_slice_immutable() {
-            channels.push(channel.to_vec());
-        }
+        self.counter += 1;
 
-        let mut auxs = Vec::new();
-        for aux_input in aux_inputs.inputs.iter() {
-            for channel in aux_input.as_slice_immutable() {
-                auxs.push(channel.to_vec());
+        let mut buffer = self.bg_tx.input_buffer_publisher();
+
+        buffer.counter = self.counter;
+        buffer.chain_id = self.filter_processor.chain_id();
+
+        for (channel_no, channel) in audio.as_slice_immutable().iter().enumerate() {
+            for (i, sample) in channel.iter().enumerate() {
+                buffer.audio[channel_no][i] = *sample;
             }
         }
+        buffer.audio_samples = audio.samples();
 
-        if let Some(chain_id) = self.filter_processor.chain_id() {
-            if let Err(e) = self.buffer_zone_tx.send(BGCmd::Audio {
-                audio: channels,
-                aux_inputs: auxs,
-                chain_id,
-            }) {
-                nih_error!("error sending audio to buffer zone  {:?}", e);
+        for aux in aux_inputs.inputs.iter() {
+            buffer.aux_samples = aux.samples();
+            for (aux_no, channel) in aux.as_slice_immutable().iter().enumerate() {
+                for (i, sample) in channel.iter().enumerate() {
+                    buffer.aux_inputs[aux_no][i] = *sample;
+                }
             }
-        } else {
-            nih_log!("not sending audio as no current chain");
         }
     }
 }

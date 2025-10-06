@@ -21,4 +21,5 @@ realfft.workspace = true
 rust_dsp = { path = "../rust_dsp" }
 serde_json.workspace = true
 serde.workspace = true
+triple_buffer.workspace = true
 uuid.workspace = true

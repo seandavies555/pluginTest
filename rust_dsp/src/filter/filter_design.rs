@@ -15,9 +15,9 @@ const GAIN_MAX: f32 = 0.0;
 const GAIN_MIN: f32 = -10.0;
 
 /// Max bell filter Q.
-const Q_MAX: f32 = 5.0;
+const Q_MAX: f32 = 9.0;
 /// Min bell filter Q.
-const Q_MIN: f32 = 1.4;
+const Q_MIN: f32 = 1.0;
 
 const STDEV_FC: f32 = 0.5 * 0.5;
 

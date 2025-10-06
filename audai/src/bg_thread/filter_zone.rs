@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use indexmap::IndexMap;
 use nih_plug::nih_log;
@@ -13,9 +14,9 @@ use crate::bg_thread::get_avg_aux_spectrum;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
-pub const CHAINS_PER_GENERATION: usize = 5;
+pub const CHAINS_PER_GENERATION: usize = 20;
 
-pub const FILTERS_PER_CHAIN: usize = 5;
+pub const FILTERS_PER_CHAIN: usize = 10;
 
 pub const SCORES_NEEDED: usize = 10;
 
@@ -34,6 +35,7 @@ pub struct FilterZone {
     current_chain: Option<FilterChain>,
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ui_tx: mpsc::Sender<UiCmd>,
+    time_at_gen: Instant,
 }
 
 impl FilterZone {
@@ -49,6 +51,7 @@ impl FilterZone {
             fs,
             audio_processor_tx,
             ui_tx,
+            time_at_gen: Instant::now(),
         };
 
         zone.populate_reset_filters();
@@ -234,6 +237,11 @@ impl FilterZone {
         if let Some((_, first_chain)) = self.chain_pool.get_index(0) {
             self.set_new_chain(&first_chain.clone());
         }
+        let elapsed = self.time_at_gen.elapsed().as_secs();
+        let elapsed_m = elapsed / 60;
+        let elapsed_s = elapsed % elapsed_m;
+        nih_log!("time for generation is {}s or {}m{}s", elapsed, elapsed_m, elapsed_s);
+        self.time_at_gen = Instant::now();
     }
 
     pub(crate) fn chain_id_matches(&self, chain_id: Option<Uuid>) -> bool {

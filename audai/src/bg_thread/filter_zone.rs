@@ -67,12 +67,16 @@ impl FilterZone {
         self.chain_pool = Default::default();
 
         self.current_population_scores = Default::default();
+
         for _ in 0..CHAINS_PER_GENERATION {
             let mut chain_filters = Vec::new();
-            for _ in 0..FILTERS_PER_CHAIN {
+            while chain_filters.len() < FILTERS_PER_CHAIN {
                 let design = FilterDesign::new_random(self.fs);
-                chain_filters.push(design);
+                if is_filter_allowed(&design, &chain_filters) {
+                    chain_filters.push(design);
+                }
             }
+
             let chain = FilterChain::new_from_filters(chain_filters);
 
             self.chain_pool.insert(chain.id, chain);
@@ -186,7 +190,9 @@ impl FilterZone {
             let mut attempts = 0;
 
             while new_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
-                if let Some(filter_design) = filter_pool.choose(&mut rng) {
+                if let Some(filter_design) = filter_pool.choose(&mut rng)
+                    && is_filter_allowed(filter_design, &new_filters)
+                {
                     new_filters.push(*filter_design);
                 }
                 attempts += 1;
@@ -255,4 +261,16 @@ impl FilterZone {
 pub(crate) enum FilterZoneError {
     FailedToGetIndexOfChain(Uuid),
     FailedToGetChainByIndex(usize),
+}
+
+fn is_filter_allowed(new_design: &FilterDesign, existing_filter: &[FilterDesign]) -> bool {
+    let (f1, f2) = new_design.get_f1_f2();
+
+    for design in existing_filter {
+        let (f1_ex, f2_ex) = design.get_f1_f2();
+        if !(f2 < f1_ex || f1 > f2_ex) {
+            return false;
+        }
+    }
+    true
 }

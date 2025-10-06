@@ -70,6 +70,13 @@ impl FilterDesign {
         let res = zeros.fdiv(poles);
         20.0 * f32::log10(res.abs())
     }
+
+    pub fn get_f1_f2(&self) -> (f32, f32) {
+        let bw = self.freq / self.q;
+        let f1 = (-bw + f32::sqrt(f32::powf(bw, 2.0) + 4.0 * f32::powf(self.freq, 2.0))) / 2.0;
+        let f2 = bw + f1;
+        (f1, f2)
+    }
 }
 
 impl FilterDesign {
@@ -199,6 +206,26 @@ mod test {
             let filter = FilterDesign::new_random(48000.0);
             assert!(filter.freq >= FC_MIN as f32);
             assert!(filter.freq <= FC_MAX as f32);
+        }
+    }
+
+    #[test]
+    fn test_get_f1_f2() {
+        println!("\nTesting get_f1_f2 with random filters:\n");
+
+        for i in 0..10 {
+            let filter = FilterDesign::new_random(48000.0);
+            let (f1, f2) = filter.get_f1_f2();
+
+            println!("Filter #{}", i + 1);
+            println!("  Type: {:?}", filter.filter_type);
+            println!("  Frequency: {:.2} Hz", filter.freq);
+            println!("  Q: {:.2}", filter.q);
+            println!("  Gain: {:.2} dB", filter.gain);
+            println!("  Sample Rate: {:.0} Hz", filter.sample_rate);
+            println!("  f1: {:.2} Hz", f1);
+            println!("  f2: {:.2} Hz", f2);
+            println!("  Bandwidth (f2-f1): {:.2} Hz\n", f2 - f1);
         }
     }
 }

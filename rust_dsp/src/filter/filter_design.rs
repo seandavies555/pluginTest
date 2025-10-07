@@ -98,6 +98,21 @@ impl FilterDesign {
         FilterDesign::new(q, fc, gain_cb, sample_rate, FilterType::Bell)
     }
 
+    pub fn new_random_positive(sample_rate: f32) -> Self {
+        let mut rng = rand::rng();
+
+        let new_max = -GAIN_MIN;
+
+        let gain_cb = rng.random_range(GAIN_MAX..=new_max);
+        let q = rng.random_range(Q_MIN..=Q_MAX);
+
+        let fc_alpha = ((rng.random_range(0..=FC_MAX) as f32) / FC_MAX as f32)
+            * f32::log2(FC_MAX as f32 / FC_MIN as f32);
+        let fc = FC_MIN as f32 * f32::powf(2.0, fc_alpha);
+
+        FilterDesign::new(q, fc, gain_cb, sample_rate, FilterType::Bell)
+    }
+
     /// Create a new filter design.
     pub fn new(q: f32, freq: f32, gain: f32, sample_rate: f32, filter_type: FilterType) -> Self {
         let a: f32 = f32::powf(10.0, gain / 40.0);

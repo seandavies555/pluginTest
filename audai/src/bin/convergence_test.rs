@@ -22,14 +22,14 @@ fn main() {
         block_size: 4096,
         num_aux_channels: 1,
         num_main_channels: 2,
-        simulation_time_minutes: 6.0,
+        simulation_time_minutes: 60.0,
     };
 
     config.print_header();
 
     let (mut bg_processor, audio_processor_rx, ui_rx, mut audio_input) = setup_test(&config);
 
-    let target_filter_designs = create_target_filters(config.sample_rate);
+    let target_filter_designs = create_random_target_filters(config.sample_rate, 5);
     let (mut target_filters, mut bg_filters) =
         initialize_filters(&target_filter_designs, config.num_aux_channels);
 
@@ -173,6 +173,7 @@ fn setup_test(
 }
 
 /// Create target filters that the GA should converge to
+#[allow(dead_code)]
 fn create_target_filters(sample_rate: f32) -> Vec<FilterDesign> {
     println!("Creating 5 target filters:");
     let filters = vec![
@@ -182,6 +183,26 @@ fn create_target_filters(sample_rate: f32) -> Vec<FilterDesign> {
         FilterDesign::new(1.0 / 0.4, 2560.0, 5.0, sample_rate, FilterType::Bell),
         FilterDesign::new(1.0 / 0.4, 10240.0, 5.0, sample_rate, FilterType::Bell),
     ];
+    println!();
+    filters
+}
+
+/// Create random target filters that the GA should converge to
+#[allow(dead_code)]
+fn create_random_target_filters(sample_rate: f32, num_filters: usize) -> Vec<FilterDesign> {
+    println!("Creating {num_filters} random target filters:");
+    let filters: Vec<FilterDesign> =
+        (0..num_filters).map(|_| FilterDesign::new_random_positive(sample_rate)).collect();
+
+    for (i, filter) in filters.iter().enumerate() {
+        println!(
+            "  Filter {}: freq={:8.2} Hz, Q={:5.2}, gain={:6.2} dB",
+            i + 1,
+            filter.freq,
+            filter.q,
+            filter.gain
+        );
+    }
     println!();
     filters
 }

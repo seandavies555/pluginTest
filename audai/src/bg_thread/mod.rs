@@ -47,6 +47,9 @@ pub struct BGProcessor {
     params: Arc<AudaiParams>,
 
     fft_zone: FftZone,
+
+    /// Track the last chain ID we were processing to detect chain switches
+    last_processed_chain_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -94,6 +97,7 @@ impl BGProcessor {
             filter_zone,
             params,
             fft_zone: FftZone::new(fs),
+            last_processed_chain_id: None,
         }
     }
 
@@ -123,6 +127,17 @@ impl BGProcessor {
         let new_samples = buffer.audio_samples;
         let aux_inputs = &buffer.aux_inputs;
         let audio = &buffer.audio;
+
+        let chain_id = buffer.chain_id;
+        let chain_id_matches = self.filter_zone.chain_id_matches(chain_id);
+
+        // If we have a new chain being evaluated.
+        if self.last_processed_chain_id != chain_id {
+            self.samples_since_calc = 0;
+
+            self.last_processed_chain_id = chain_id;
+        }
+
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(&aux_channel[0..new_samples]);
@@ -140,15 +155,12 @@ impl BGProcessor {
 
         self.ref_audio_mono_buffer.extend(mono_audio);
 
-        let chain_id = buffer.chain_id;
-        if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
+        if chain_id_matches && !self.params.paused.value() {
             self.samples_since_calc += new_samples;
             if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
                 self.compare_aux_with_audio(chain_id.unwrap());
                 self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
             }
-        } else {
-            self.samples_since_calc = 0;
         }
     }
 

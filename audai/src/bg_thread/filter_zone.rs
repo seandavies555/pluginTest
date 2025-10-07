@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
 use rust_dsp::FreqValue;
-use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
+use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign, FilterType};
 use uuid::Uuid;
 
 use super::chain::FilterChain;
@@ -83,7 +83,17 @@ impl FilterZone {
 
         self.current_population_scores = Default::default();
 
-        for _ in 0..self.settings.chains_per_generation {
+        let chain_filters = vec![
+            FilterDesign::new(1.0 / 0.4, 40.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 160.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 640.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 2560.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 10240.0, -5.0, self.fs, FilterType::Bell),
+        ];
+        let chain = FilterChain::new_from_filters(chain_filters);
+        self.chain_pool.insert(chain.id, chain);
+
+        while self.chain_pool.len() < self.settings.chains_per_generation {
             let mut chain_filters = Vec::new();
             while chain_filters.len() < self.settings.filters_per_chain {
                 let design = FilterDesign::new_random(self.fs);

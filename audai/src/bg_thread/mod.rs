@@ -1,4 +1,5 @@
 use std::f32;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::thread::sleep;
 use std::time::Duration;
@@ -11,7 +12,7 @@ use uuid::Uuid;
 
 use crate::AudaiParams;
 use crate::bg_thread::fft_zone::{FFT_SIZE, FftZone};
-use crate::bg_thread::filter_zone::FilterZone;
+use crate::bg_thread::filter_zone::{FilterZone, FilterZoneError};
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
@@ -41,15 +42,13 @@ pub struct BGProcessor {
 
     ui_tx: mpsc::Sender<UiCmd>,
 
-    #[allow(dead_code)]
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
 
     params: Arc<AudaiParams>,
 
     fft_zone: FftZone,
 
-    /// Track the last chain ID we were processing to detect chain switches
-    last_processed_chain_id: Option<Uuid>,
+    settings_changed: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone)]
@@ -70,7 +69,7 @@ impl BGProcessor {
         ui_tx: mpsc::Sender<UiCmd>,
         params: Arc<AudaiParams>,
         audio_rx: triple_buffer::Output<AudioToBg>,
-        filter_zone_settings: filter_zone::FilterZoneSettings,
+        settings_changed: Arc<AtomicBool>,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
@@ -84,20 +83,19 @@ impl BGProcessor {
         ref_audio_mono_buffer.fill(0.0);
 
         let filter_zone =
-            FilterZone::new(fs, audio_processor_tx.clone(), ui_tx.clone(), filter_zone_settings);
+            FilterZone::new(fs, audio_processor_tx.clone(), ui_tx.clone(), (&params).into());
 
         Self {
             aux_circular_buffers,
             ref_audio_mono_buffer,
             audio_rx,
-
+            settings_changed,
             ui_tx,
             audio_processor_tx,
             samples_since_calc: 0,
             filter_zone,
             params,
             fft_zone: FftZone::new(fs),
-            last_processed_chain_id: None,
         }
     }
 
@@ -107,8 +105,25 @@ impl BGProcessor {
                 self.handle_new_audio();
             }
 
+            if self.settings_changed.load(std::sync::atomic::Ordering::SeqCst) {
+                println!("resetting filter zone");
+                self.initialise_settings();
+            }
+
             sleep(Duration::from_millis(10));
         }
+    }
+
+    fn initialise_settings(&mut self) {
+        self.settings_changed.store(false, std::sync::atomic::Ordering::SeqCst);
+
+        self.filter_zone = FilterZone::new(
+            self.filter_zone.fs,
+            self.audio_processor_tx.clone(),
+            self.ui_tx.clone(),
+            (&self.params).into(),
+        );
+        self.samples_since_calc = 0;
     }
 
     pub fn updated_audio_available(&mut self) -> bool {
@@ -128,16 +143,6 @@ impl BGProcessor {
         let aux_inputs = &buffer.aux_inputs;
         let audio = &buffer.audio;
 
-        let chain_id = buffer.chain_id;
-        let chain_id_matches = self.filter_zone.chain_id_matches(chain_id);
-
-        // If we have a new chain being evaluated.
-        if self.last_processed_chain_id != chain_id {
-            self.samples_since_calc = 0;
-
-            self.last_processed_chain_id = chain_id;
-        }
-
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(&aux_channel[0..new_samples]);
@@ -155,16 +160,17 @@ impl BGProcessor {
 
         self.ref_audio_mono_buffer.extend(mono_audio);
 
-        if chain_id_matches && !self.params.paused.value() {
+        if self.filter_zone.chain_id_matches(buffer.chain_id) && !self.params.paused.value() {
             self.samples_since_calc += new_samples;
-            if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
-                self.compare_aux_with_audio(chain_id.unwrap());
-                self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
+            if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP)
+                && let Err(e) = self.compare_aux_with_audio(buffer.chain_id.unwrap())
+            {
+                nih_log!("error in compare aux with audio {}", e);
             }
         }
     }
 
-    pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) {
+    pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) -> Result<(), FilterZoneError> {
         let mut aux_spectrums: Vec<Vec<FreqValue>> = self
             .aux_circular_buffers
             .iter()
@@ -201,18 +207,21 @@ impl BGProcessor {
             })
             .collect();
 
-        let average_score =
-            diff_spectrum.iter().map(|aux_value| f32::abs(aux_value.magnitude)).sum::<f32>()
-                / diff_spectrum.len() as f32;
+        let average_score = diff_spectrum
+            .iter()
+            .map(|aux_value| f32::powf(f32::abs(aux_value.magnitude), 2.0))
+            .sum::<f32>()
+            / diff_spectrum.len() as f32;
 
-        if let Err(e) = self.filter_zone.supply_filter_score(average_score, chain_id, diff_spectrum)
+        if let Some(new_chain) =
+            self.filter_zone.supply_filter_score(average_score, chain_id, diff_spectrum)?
         {
-            nih_log!("failed to supply filter score {:?}", e);
+            self.samples_since_calc = 0;
+            return self.filter_zone.set_new_chain(&new_chain);
         }
+        self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
 
-        if let Err(e) = self.ui_tx.send(UiCmd::NewDiff { data: average_score }) {
-            nih_log!("failed to send new diff {e:?}");
-        }
+        Ok(())
     }
 }
 

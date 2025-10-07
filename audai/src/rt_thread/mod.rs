@@ -1,6 +1,7 @@
 mod filter_processor;
 
 use std::f32;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -11,7 +12,6 @@ use triple_buffer::triple_buffer;
 
 use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
-use crate::bg_thread::filter_zone::FilterZoneSettings;
 use crate::bg_thread::{AudioToBg, BGProcessor};
 use crate::ui_thread::UiCmd;
 
@@ -20,6 +20,7 @@ pub(crate) const TWO_PI: f32 = f32::consts::PI * 2.0;
 const MAX_AUDIO: usize = 7068;
 const MAX_AUX: usize = 2;
 
+#[derive(Clone)]
 pub enum AudioProcessorCmd {
     NewChain(FilterChain),
 }
@@ -44,6 +45,7 @@ impl RTProcessor {
         buffer_config: BufferConfig,
         ui_tx: mpsc::Sender<UiCmd>,
         params: Arc<AudaiParams>,
+        settings_changed: Arc<AtomicBool>,
     ) -> Self {
         nih_log!("new audio processor created");
         let no_of_aux = match audio_io_layout.aux_input_ports.first() {
@@ -85,7 +87,7 @@ impl RTProcessor {
                 ui_tx,
                 params,
                 bg_rx,
-                FilterZoneSettings::default(),
+                settings_changed,
             );
             buffer_zone.main();
         });

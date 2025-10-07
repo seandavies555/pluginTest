@@ -1,5 +1,7 @@
 use std::collections::HashMap;
-use std::sync::mpsc;
+use std::fmt::Display;
+use std::sync::mpsc::SendError;
+use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use indexmap::IndexMap;
@@ -10,6 +12,7 @@ use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign, FilterType};
 use uuid::Uuid;
 
 use super::chain::FilterChain;
+use crate::AudaiParams;
 use crate::bg_thread::get_avg_aux_spectrum;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
@@ -43,12 +46,26 @@ impl Default for FilterZoneSettings {
 pub struct FilterZone {
     chain_pool: IndexMap<Uuid, FilterChain>,
     current_population_scores: HashMap<Uuid, Vec<(f32, Vec<FreqValue>)>>,
-    fs: f32,
+    pub fs: f32,
     current_chain: Option<FilterChain>,
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ui_tx: mpsc::Sender<UiCmd>,
     time_at_gen: Instant,
     settings: FilterZoneSettings,
+}
+
+impl From<&Arc<AudaiParams>> for FilterZoneSettings {
+    fn from(value: &Arc<AudaiParams>) -> Self {
+        Self {
+            chains_per_generation: value.chains_per_generation.value() as usize,
+            filters_per_chain: value.filters_per_chain.value() as usize,
+            scores_needed: value.scores_needed.value() as usize,
+            score_threshold: value.score_threshold.value(),
+            promotion_percentage: value.promotion_percentage.value(),
+            random_percentage: value.random_percentage.value(),
+            max_attempts: value.max_attempts.value() as usize,
+        }
+    }
 }
 
 impl FilterZone {
@@ -73,7 +90,9 @@ impl FilterZone {
 
         let (_, first_chain) = zone.chain_pool.get_index(0).unwrap();
 
-        zone.set_new_chain(&first_chain.clone());
+        if let Err(e) = zone.set_new_chain(&first_chain.clone()) {
+            nih_log!("failed to set new chain on startup {e}");
+        }
 
         zone
     }
@@ -113,7 +132,7 @@ impl FilterZone {
         score: f32,
         chain_id: Uuid,
         diff_spectrum: Vec<FreqValue>,
-    ) -> Result<(), FilterZoneError> {
+    ) -> Result<Option<FilterChain>, FilterZoneError> {
         let current_chain_info = self.current_population_scores.entry(chain_id).or_default();
         if score > self.settings.score_threshold {
             current_chain_info.push((score, diff_spectrum));
@@ -127,35 +146,31 @@ impl FilterZone {
                 + 1;
 
             if next_index == self.settings.chains_per_generation {
-                self.next_generation();
-            } else {
-                let (_, new_chain) = self
-                    .chain_pool
-                    .get_index(next_index)
-                    .ok_or(FilterZoneError::FailedToGetChainByIndex(next_index))?;
-
-                self.set_new_chain(&new_chain.clone());
+                return self.next_generation().map(Some);
             }
+            let (_, new_chain) = self
+                .chain_pool
+                .get_index(next_index)
+                .ok_or(FilterZoneError::FailedToGetChainByIndex(next_index))?;
+
+            return Ok(Some(new_chain.clone()));
         }
 
-        Ok(())
+        Ok(None)
     }
 
-    fn set_new_chain(&mut self, new_chain: &FilterChain) {
-        if let Err(e) = self.audio_processor_tx.send(AudioProcessorCmd::NewChain(new_chain.clone()))
-        {
-            nih_log!("failed to send new chain {e:?}");
-        }
+    pub(crate) fn set_new_chain(&mut self, new_chain: &FilterChain) -> Result<(), FilterZoneError> {
+        self.audio_processor_tx
+            .send(AudioProcessorCmd::NewChain(new_chain.clone()))
+            .map_err(FilterZoneError::FailedToSendAudioProcessorCmd)?;
+
         self.current_chain = Some(new_chain.clone());
-        if let Err(e) = self
-            .ui_tx
+        self.ui_tx
             .send(UiCmd::NewStf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) })
-        {
-            nih_log!("failed to send new stf {e:?}");
-        }
+            .map_err(FilterZoneError::FailedToSendUiCmd)
     }
 
-    fn next_generation(&mut self) {
+    fn next_generation(&mut self) -> Result<FilterChain, FilterZoneError> {
         // 1. Sort chains by fitness (lower score is better) and promote the best ones
         let mut sorted_chains: Vec<_> = self
             .current_population_scores
@@ -295,14 +310,14 @@ impl FilterZone {
         self.current_population_scores.clear();
 
         nih_log!("New generation ready with {} chains", self.chain_pool.len());
-
-        // Set the first chain from the new generation as current
-        if let Some((_, first_chain)) = self.chain_pool.get_index(0) {
-            self.set_new_chain(&first_chain.clone());
-        }
-
         nih_log!("time for generation is {}s", self.time_at_gen.elapsed().as_secs());
         self.time_at_gen = Instant::now();
+
+        // Return the new first chain.
+        let (_, new_chain) =
+            self.chain_pool.get_index(0).ok_or(FilterZoneError::FailedToGetChainByIndex(0))?;
+
+        Ok(new_chain.clone())
     }
 
     pub(crate) fn chain_id_matches(&self, chain_id: Option<Uuid>) -> bool {
@@ -310,14 +325,35 @@ impl FilterZone {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 #[allow(dead_code)]
-pub(crate) enum FilterZoneError {
+pub enum FilterZoneError {
     FailedToGetIndexOfChain(Uuid),
     FailedToGetChainByIndex(usize),
+    FailedToSendAudioProcessorCmd(SendError<AudioProcessorCmd>),
+    FailedToSendUiCmd(SendError<UiCmd>),
 }
 
-fn is_filter_allowed(new_design: &FilterDesign, existing_filter: &[FilterDesign]) -> bool {
+impl Display for FilterZoneError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FilterZoneError::FailedToGetIndexOfChain(uuid) => {
+                write!(f, "get index of chain {uuid}")
+            }
+            FilterZoneError::FailedToGetChainByIndex(index) => {
+                write!(f, "get chain by index {index}")
+            }
+            FilterZoneError::FailedToSendAudioProcessorCmd(e) => {
+                write!(f, "send audio processor cmd {e}")
+            }
+            FilterZoneError::FailedToSendUiCmd(e) => {
+                write!(f, "send ui cmd {e}")
+            }
+        }
+    }
+}
+
+pub fn is_filter_allowed(new_design: &FilterDesign, existing_filter: &[FilterDesign]) -> bool {
     let (f1, f2) = new_design.get_f1_f2();
 
     for design in existing_filter {

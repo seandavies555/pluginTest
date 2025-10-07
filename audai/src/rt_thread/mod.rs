@@ -19,7 +19,7 @@ pub(crate) const TWO_PI: f32 = f32::consts::PI * 2.0;
 const MAX_AUDIO: usize = 7068;
 const MAX_AUX: usize = 2;
 
-pub(crate) enum AudioProcessorCmd {
+pub enum AudioProcessorCmd {
     NewChain(FilterChain),
 }
 

@@ -22,7 +22,7 @@ pub const BUFFER_SIZE: usize = RECORDING_LENGTH * 96000;
 
 pub const RATIO_FOR_OVERLAP: f32 = 1.25;
 
-pub(crate) mod chain;
+pub mod chain;
 mod fft_zone;
 mod filter_zone;
 
@@ -50,17 +50,17 @@ pub struct BGProcessor {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct AudioToBg {
-    pub(crate) audio: Vec<Vec<f32>>,
-    pub(crate) audio_samples: usize,
-    pub(crate) aux_inputs: Vec<Vec<f32>>,
-    pub(crate) aux_samples: usize,
-    pub(crate) chain_id: Option<Uuid>,
-    pub(crate) counter: usize,
+pub struct AudioToBg {
+    pub audio: Vec<Vec<f32>>,
+    pub audio_samples: usize,
+    pub aux_inputs: Vec<Vec<f32>>,
+    pub aux_samples: usize,
+    pub chain_id: Option<Uuid>,
+    pub counter: usize,
 }
 
 impl BGProcessor {
-    pub(crate) fn new(
+    pub fn new(
         no_aux_buffers: usize,
         fs: f32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
@@ -105,7 +105,7 @@ impl BGProcessor {
         }
     }
 
-    fn updated_audio_available(&mut self) -> bool {
+    pub fn updated_audio_available(&mut self) -> bool {
         let prev_counter = self.audio_rx.peek_output_buffer().counter;
         self.audio_rx.update();
         let new_counter = self.audio_rx.peek_output_buffer().counter;
@@ -116,7 +116,7 @@ impl BGProcessor {
         diff != 0
     }
 
-    fn handle_new_audio(&mut self) {
+    pub fn handle_new_audio(&mut self) {
         let audio = self.audio_rx.peek_output_buffer();
         let new_samples = self.audio_rx.peek_output_buffer().audio_samples;
         let aux_inputs = &audio.aux_inputs;

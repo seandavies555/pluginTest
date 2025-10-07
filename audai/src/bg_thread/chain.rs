@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub(crate) struct FilterChain {
+pub struct FilterChain {
     pub id: Uuid,
 
     pub filters: Vec<FilterDesign>,

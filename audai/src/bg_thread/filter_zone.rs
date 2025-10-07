@@ -212,10 +212,24 @@ impl FilterZone {
 
         // 5. Mutate filters in new chains
         for chain in &mut new_chains {
-            let mutated_filters: Vec<_> =
-                chain.filters.iter().map(FilterDesign::create_mutation).collect();
+            let mut mutated_filters = Vec::new();
+            let mut attempts = 0;
+            while mutated_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
+                let mutated_filter = chain.filters[mutated_filters.len()].create_mutation();
+                if is_filter_allowed(&mutated_filter, &mutated_filters) {
+                    mutated_filters.push(mutated_filter);
+                }
+                attempts += 1;
+            }
 
-            *chain = FilterChain::new_from_filters(mutated_filters);
+            let new_filters = if mutated_filters.len() == FILTERS_PER_CHAIN {
+                mutated_filters
+            } else {
+                nih_log!("failed to mutate filters");
+                chain.filters.clone()
+            };
+
+            *chain = FilterChain::new_from_filters(new_filters);
         }
         nih_log!("Mutated all filters in new chains");
 
@@ -226,6 +240,8 @@ impl FilterZone {
         for chain_id in &promoted_ids {
             if let Some(chain) = self.chain_pool.get(chain_id) {
                 new_population.insert(*chain_id, chain.clone());
+            } else {
+                nih_log!("failed to find promoted chain in chain pool");
             }
         }
 
@@ -244,10 +260,8 @@ impl FilterZone {
         if let Some((_, first_chain)) = self.chain_pool.get_index(0) {
             self.set_new_chain(&first_chain.clone());
         }
-        let elapsed = self.time_at_gen.elapsed().as_secs();
-        let elapsed_m = elapsed / 60;
-        let elapsed_s = elapsed % elapsed_m;
-        nih_log!("time for generation is {}s or {}m{}s", elapsed, elapsed_m, elapsed_s);
+
+        nih_log!("time for generation is {}s", self.time_at_gen.elapsed().as_secs());
         self.time_at_gen = Instant::now();
     }
 

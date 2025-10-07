@@ -70,6 +70,14 @@ impl FilterDesign {
         let res = zeros.fdiv(poles);
         20.0 * f32::log10(res.abs())
     }
+
+    pub fn get_f1_f2(&self) -> (f32, f32) {
+        let bw = self.freq / self.q;
+        let f1 =
+            f32::midpoint(-bw, f32::sqrt(f32::powf(bw, 2.0) + 4.0 * f32::powf(self.freq, 2.0)));
+        let f2 = bw + f1;
+        (f1, f2)
+    }
 }
 
 impl FilterDesign {

@@ -67,12 +67,16 @@ impl FilterZone {
         self.chain_pool = Default::default();
 
         self.current_population_scores = Default::default();
+
         for _ in 0..CHAINS_PER_GENERATION {
             let mut chain_filters = Vec::new();
-            for _ in 0..FILTERS_PER_CHAIN {
+            while chain_filters.len() < FILTERS_PER_CHAIN {
                 let design = FilterDesign::new_random(self.fs);
-                chain_filters.push(design);
+                if is_filter_allowed(&design, &chain_filters) {
+                    chain_filters.push(design);
+                }
             }
+
             let chain = FilterChain::new_from_filters(chain_filters);
 
             self.chain_pool.insert(chain.id, chain);
@@ -186,7 +190,9 @@ impl FilterZone {
             let mut attempts = 0;
 
             while new_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
-                if let Some(filter_design) = filter_pool.choose(&mut rng) {
+                if let Some(filter_design) = filter_pool.choose(&mut rng)
+                    && is_filter_allowed(filter_design, &new_filters)
+                {
                     new_filters.push(*filter_design);
                 }
                 attempts += 1;
@@ -206,10 +212,24 @@ impl FilterZone {
 
         // 5. Mutate filters in new chains
         for chain in &mut new_chains {
-            let mutated_filters: Vec<_> =
-                chain.filters.iter().map(FilterDesign::create_mutation).collect();
+            let mut mutated_filters = Vec::new();
+            let mut attempts = 0;
+            while mutated_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
+                let mutated_filter = chain.filters[mutated_filters.len()].create_mutation();
+                if is_filter_allowed(&mutated_filter, &mutated_filters) {
+                    mutated_filters.push(mutated_filter);
+                }
+                attempts += 1;
+            }
 
-            *chain = FilterChain::new_from_filters(mutated_filters);
+            let new_filters = if mutated_filters.len() == FILTERS_PER_CHAIN {
+                mutated_filters
+            } else {
+                nih_log!("failed to mutate filters");
+                chain.filters.clone()
+            };
+
+            *chain = FilterChain::new_from_filters(new_filters);
         }
         nih_log!("Mutated all filters in new chains");
 
@@ -220,6 +240,8 @@ impl FilterZone {
         for chain_id in &promoted_ids {
             if let Some(chain) = self.chain_pool.get(chain_id) {
                 new_population.insert(*chain_id, chain.clone());
+            } else {
+                nih_log!("failed to find promoted chain in chain pool");
             }
         }
 
@@ -238,10 +260,8 @@ impl FilterZone {
         if let Some((_, first_chain)) = self.chain_pool.get_index(0) {
             self.set_new_chain(&first_chain.clone());
         }
-        let elapsed = self.time_at_gen.elapsed().as_secs();
-        let elapsed_m = elapsed / 60;
-        let elapsed_s = elapsed % elapsed_m;
-        nih_log!("time for generation is {}s or {}m{}s", elapsed, elapsed_m, elapsed_s);
+
+        nih_log!("time for generation is {}s", self.time_at_gen.elapsed().as_secs());
         self.time_at_gen = Instant::now();
     }
 
@@ -255,4 +275,16 @@ impl FilterZone {
 pub(crate) enum FilterZoneError {
     FailedToGetIndexOfChain(Uuid),
     FailedToGetChainByIndex(usize),
+}
+
+fn is_filter_allowed(new_design: &FilterDesign, existing_filter: &[FilterDesign]) -> bool {
+    let (f1, f2) = new_design.get_f1_f2();
+
+    for design in existing_filter {
+        let (f1_ex, f2_ex) = design.get_f1_f2();
+        if !(f2 < f1_ex || f1 > f2_ex) {
+            return false;
+        }
+    }
+    true
 }

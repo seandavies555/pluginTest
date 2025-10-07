@@ -108,13 +108,13 @@ impl RTProcessor {
             nih_log!("other thread has stopped");
         }
 
-        self.apply_current_filters_to_audio(audio);
-
-        let time_after_applying_filters = start.elapsed();
-
         self.send_audio_to_bg(audio, aux_inputs);
 
         let time_after_sending_audio = start.elapsed();
+
+        self.apply_current_filters_to_audio(audio);
+
+        let time_after_applying_filters = start.elapsed();
 
         while let Ok(cmd) = self.rx.try_recv() {
             match cmd {
@@ -134,9 +134,9 @@ impl RTProcessor {
             );
             // TODO: fix allocation - nih_log! may allocate for formatting
             nih_log!(
-                "after filters {}, after sending {}",
+                "after sending {}, after applying {}",
+                time_after_sending_audio.as_micros(),
                 time_after_applying_filters.as_micros(),
-                time_after_sending_audio.as_micros()
             );
         }
     }

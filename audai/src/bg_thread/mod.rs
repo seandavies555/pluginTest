@@ -107,20 +107,20 @@ impl BGProcessor {
 
     pub fn updated_audio_available(&mut self) -> bool {
         let prev_counter = self.audio_rx.peek_output_buffer().counter;
-        self.audio_rx.update();
+        let updated = self.audio_rx.update();
         let new_counter = self.audio_rx.peek_output_buffer().counter;
         let diff = new_counter - prev_counter;
         if diff > 1 {
             nih_log!("Missed audio buffer, diff was {}", diff);
         }
-        diff != 0
+        updated
     }
 
     pub fn handle_new_audio(&mut self) {
-        let audio = self.audio_rx.peek_output_buffer();
-        let new_samples = self.audio_rx.peek_output_buffer().audio_samples;
-        let aux_inputs = &audio.aux_inputs;
-        let audio = &audio.audio;
+        let buffer = self.audio_rx.peek_output_buffer();
+        let new_samples = buffer.audio_samples;
+        let aux_inputs = &buffer.aux_inputs;
+        let audio = &buffer.audio;
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(&aux_channel[0..new_samples]);
@@ -138,7 +138,7 @@ impl BGProcessor {
 
         self.ref_audio_mono_buffer.extend(mono_audio);
 
-        let chain_id = self.audio_rx.peek_output_buffer().chain_id;
+        let chain_id = buffer.chain_id;
         if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
             self.samples_since_calc += new_samples;
             if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {

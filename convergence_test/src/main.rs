@@ -394,7 +394,7 @@ fn process_messages(
                     state.best_scores.len()
                 );
             }
-            UiCmd::Diff { data: _ } | UiCmd::Stf { .. } => {
+            UiCmd::Stf { .. } => {
                 // Transfer function data, not needed for this test
             }
         }

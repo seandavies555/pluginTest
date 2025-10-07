@@ -29,12 +29,11 @@ pub(crate) struct Data {
     pub(crate) diff: Arc<AtomicF32>,
 }
 
-#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone)]
 pub enum UiCmd {
-    NewStf { data: Vec<FreqValue> },
-    NewBestChain { chain: FilterChain, score: f32, diff: Vec<FreqValue> },
-    NewDiff { data: f32 },
+    Stf { data: Vec<FreqValue> },
+    BestChain { chain: FilterChain, score: f32, diff: Vec<FreqValue> },
+    Diff { data: f32 },
 }
 
 pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Editor> {
@@ -102,9 +101,9 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
             let mut new_best_chain = None;
             while let Ok(ui_cmd) = receiver.try_recv() {
                 match ui_cmd {
-                    UiCmd::NewStf { data } => new_stf = Some(data),
-                    UiCmd::NewDiff { data } => new_diff = Some(data),
-                    UiCmd::NewBestChain { chain, score, diff } => {
+                    UiCmd::Stf { data } => new_stf = Some(data),
+                    UiCmd::Diff { data } => new_diff = Some(data),
+                    UiCmd::BestChain { chain, score, diff } => {
                         new_best_chain = Some((chain, score, diff));
                     }
                 }

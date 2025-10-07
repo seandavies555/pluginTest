@@ -385,7 +385,7 @@ fn process_messages(
     // Check for UI messages (including NewBestChain with scores)
     while let Ok(ui_cmd) = ui_rx.try_recv() {
         match ui_cmd {
-            UiCmd::NewBestChain { chain, score, .. } => {
+            UiCmd::BestChain { chain, score, .. } => {
                 state.best_scores.push(score);
                 state.best_chains.push(chain);
                 println!(
@@ -394,7 +394,7 @@ fn process_messages(
                     state.best_scores.len()
                 );
             }
-            UiCmd::NewDiff { data: _ } | UiCmd::NewStf { .. } => {
+            UiCmd::Diff { data: _ } | UiCmd::Stf { .. } => {
                 // Transfer function data, not needed for this test
             }
         }

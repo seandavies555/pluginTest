@@ -134,6 +134,8 @@ impl FilterZone {
         diff_spectrum: Vec<FreqValue>,
     ) -> Result<Option<FilterChain>, FilterZoneError> {
         let current_chain_info = self.current_population_scores.entry(chain_id).or_default();
+
+        // scores of all zeros imply silence is flowing through.
         if score > self.settings.score_threshold {
             current_chain_info.push((score, diff_spectrum));
         }
@@ -166,7 +168,7 @@ impl FilterZone {
 
         self.current_chain = Some(new_chain.clone());
         self.ui_tx
-            .send(UiCmd::NewStf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) })
+            .send(UiCmd::Stf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) })
             .map_err(FilterZoneError::FailedToSendUiCmd)
     }
 
@@ -189,7 +191,7 @@ impl FilterZone {
         if let Some((id, score, diff)) = sorted_chains.first()
             && let Some(best_chain) = self.chain_pool.get(id)
         {
-            let _ = self.ui_tx.send(UiCmd::NewBestChain {
+            let _ = self.ui_tx.send(UiCmd::BestChain {
                 chain: best_chain.clone(),
                 score: *score,
                 diff: diff.clone(),
@@ -326,7 +328,6 @@ impl FilterZone {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub enum FilterZoneError {
     FailedToGetIndexOfChain(Uuid),
     FailedToGetChainByIndex(usize),

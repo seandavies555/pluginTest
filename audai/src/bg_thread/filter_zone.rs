@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
 use rust_dsp::FreqValue;
-use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
+use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign, FilterType};
 use uuid::Uuid;
 
 use super::chain::FilterChain;
@@ -14,19 +14,31 @@ use crate::bg_thread::get_avg_aux_spectrum;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
-pub const CHAINS_PER_GENERATION: usize = 20;
+/// Configuration settings for the genetic algorithm filter zone
+#[derive(Debug, Clone, Copy)]
+pub struct FilterZoneSettings {
+    pub chains_per_generation: usize,
+    pub filters_per_chain: usize,
+    pub scores_needed: usize,
+    pub score_threshold: f32,
+    pub promotion_percentage: f32,
+    pub random_percentage: f32,
+    pub max_attempts: usize,
+}
 
-pub const FILTERS_PER_CHAIN: usize = 5;
-
-pub const SCORES_NEEDED: usize = 10;
-
-const SCORE_THRESHOLD: f32 = 0.01;
-
-const PROMOTION_PERCENTAGE: f32 = 0.3;
-
-const RANDOM_PERCENTAGE: f32 = 0.1;
-
-const MAX_ATTEMPTS: usize = 1000;
+impl Default for FilterZoneSettings {
+    fn default() -> Self {
+        Self {
+            chains_per_generation: 20,
+            filters_per_chain: 5,
+            scores_needed: 10,
+            score_threshold: 0.01,
+            promotion_percentage: 0.3,
+            random_percentage: 0.1,
+            max_attempts: 1000,
+        }
+    }
+}
 
 pub struct FilterZone {
     chain_pool: IndexMap<Uuid, FilterChain>,
@@ -36,6 +48,7 @@ pub struct FilterZone {
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ui_tx: mpsc::Sender<UiCmd>,
     time_at_gen: Instant,
+    settings: FilterZoneSettings,
 }
 
 impl FilterZone {
@@ -43,6 +56,7 @@ impl FilterZone {
         fs: f32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
+        settings: FilterZoneSettings,
     ) -> Self {
         let mut zone = Self {
             chain_pool: Default::default(),
@@ -52,6 +66,7 @@ impl FilterZone {
             audio_processor_tx,
             ui_tx,
             time_at_gen: Instant::now(),
+            settings,
         };
 
         zone.populate_reset_filters();
@@ -68,9 +83,19 @@ impl FilterZone {
 
         self.current_population_scores = Default::default();
 
-        for _ in 0..CHAINS_PER_GENERATION {
+        let chain_filters = vec![
+            FilterDesign::new(1.0 / 0.4, 40.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 160.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 640.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 2560.0, -5.0, self.fs, FilterType::Bell),
+            FilterDesign::new(1.0 / 0.4, 10240.0, -5.0, self.fs, FilterType::Bell),
+        ];
+        let chain = FilterChain::new_from_filters(chain_filters);
+        self.chain_pool.insert(chain.id, chain);
+
+        while self.chain_pool.len() < self.settings.chains_per_generation {
             let mut chain_filters = Vec::new();
-            while chain_filters.len() < FILTERS_PER_CHAIN {
+            while chain_filters.len() < self.settings.filters_per_chain {
                 let design = FilterDesign::new_random(self.fs);
                 if is_filter_allowed(&design, &chain_filters) {
                     chain_filters.push(design);
@@ -90,18 +115,18 @@ impl FilterZone {
         diff_spectrum: Vec<FreqValue>,
     ) -> Result<(), FilterZoneError> {
         let current_chain_info = self.current_population_scores.entry(chain_id).or_default();
-        if score > SCORE_THRESHOLD {
+        if score > self.settings.score_threshold {
             current_chain_info.push((score, diff_spectrum));
         }
 
-        if current_chain_info.len() == SCORES_NEEDED {
+        if current_chain_info.len() == self.settings.scores_needed {
             let next_index = self
                 .chain_pool
                 .get_index_of(&chain_id)
                 .ok_or(FilterZoneError::FailedToGetIndexOfChain(chain_id))?
                 + 1;
 
-            if next_index == CHAINS_PER_GENERATION {
+            if next_index == self.settings.chains_per_generation {
                 self.next_generation();
             } else {
                 let (_, new_chain) = self
@@ -156,11 +181,17 @@ impl FilterZone {
             });
         }
 
-        let num_promoted = (CHAINS_PER_GENERATION as f32 * PROMOTION_PERCENTAGE).round() as usize;
+        let num_promoted = (self.settings.chains_per_generation as f32
+            * self.settings.promotion_percentage)
+            .round() as usize;
         let promoted_ids: Vec<Uuid> =
             sorted_chains.iter().take(num_promoted).map(|(id, _, _)| *id).collect();
 
-        nih_log!("Promoting {} chains out of {}", num_promoted, CHAINS_PER_GENERATION);
+        nih_log!(
+            "Promoting {} chains out of {}",
+            num_promoted,
+            self.settings.chains_per_generation
+        );
 
         // 2. Generate a filter pool from promoted chains
         let mut filter_pool: Vec<FilterDesign> = Vec::new();
@@ -174,14 +205,15 @@ impl FilterZone {
         nih_log!("Filter pool has {} filters from promoted chains", filter_pool.len());
 
         // 3. Add random filters to the pool (proportion of random filters)
-        let num_random = (filter_pool.len() as f32 * RANDOM_PERCENTAGE).round() as usize;
+        let num_random =
+            (filter_pool.len() as f32 * self.settings.random_percentage).round() as usize;
         for _ in 0..num_random {
             filter_pool.push(FilterDesign::new_random(self.fs));
         }
         nih_log!("Added {} random filters, pool now has {} filters", num_random, filter_pool.len());
 
         // 4. Create new chains from the filter pool
-        let num_new_chains = CHAINS_PER_GENERATION - num_promoted;
+        let num_new_chains = self.settings.chains_per_generation - num_promoted;
         let mut new_chains = Vec::new();
         let mut rng = rand::rng();
 
@@ -189,7 +221,9 @@ impl FilterZone {
             let mut new_filters = Vec::new();
             let mut attempts = 0;
 
-            while new_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
+            while new_filters.len() < self.settings.filters_per_chain
+                && attempts < self.settings.max_attempts
+            {
                 if let Some(filter_design) = filter_pool.choose(&mut rng)
                     && is_filter_allowed(filter_design, &new_filters)
                 {
@@ -202,10 +236,14 @@ impl FilterZone {
                 }
             }
 
-            if new_filters.len() == FILTERS_PER_CHAIN {
+            if new_filters.len() == self.settings.filters_per_chain {
                 new_chains.push(FilterChain::new_from_filters(new_filters));
             } else {
-                nih_log!("Failed to create chain {} after {} attempts", i, MAX_ATTEMPTS);
+                nih_log!(
+                    "Failed to create chain {} after {} attempts",
+                    i,
+                    self.settings.max_attempts
+                );
             }
         }
         nih_log!("Created {} new chains from crossover", new_chains.len());
@@ -214,7 +252,9 @@ impl FilterZone {
         for chain in &mut new_chains {
             let mut mutated_filters = Vec::new();
             let mut attempts = 0;
-            while mutated_filters.len() < FILTERS_PER_CHAIN && attempts < MAX_ATTEMPTS {
+            while mutated_filters.len() < self.settings.filters_per_chain
+                && attempts < self.settings.max_attempts
+            {
                 let mutated_filter = chain.filters[mutated_filters.len()].create_mutation();
                 if is_filter_allowed(&mutated_filter, &mutated_filters) {
                     mutated_filters.push(mutated_filter);
@@ -222,7 +262,7 @@ impl FilterZone {
                 attempts += 1;
             }
 
-            let new_filters = if mutated_filters.len() == FILTERS_PER_CHAIN {
+            let new_filters = if mutated_filters.len() == self.settings.filters_per_chain {
                 mutated_filters
             } else {
                 nih_log!("failed to mutate filters");

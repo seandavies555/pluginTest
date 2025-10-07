@@ -6,15 +6,15 @@ use nih_plug::prelude::*;
 use parking_lot::Mutex;
 use rt_thread::RTProcessor;
 
-mod bg_thread;
+pub mod bg_thread;
 
-mod rt_thread;
-mod ui_thread;
+pub mod rt_thread;
+pub mod ui_thread;
 
 use ui_thread::{Data, UiCmd};
 
 #[derive(Params)]
-pub(crate) struct AudaiParams {
+pub struct AudaiParams {
     /// This plugin really doesn't need its own bypass parameter, but it's still useful to have a
     /// dedicated one so it can be shown in the GUI. This is linked to the host's bypass if the
     /// host supports it.

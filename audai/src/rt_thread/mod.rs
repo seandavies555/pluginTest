@@ -11,6 +11,7 @@ use triple_buffer::triple_buffer;
 
 use crate::AudaiParams;
 use crate::bg_thread::chain::FilterChain;
+use crate::bg_thread::filter_zone::FilterZoneSettings;
 use crate::bg_thread::{AudioToBg, BGProcessor};
 use crate::ui_thread::UiCmd;
 
@@ -19,7 +20,7 @@ pub(crate) const TWO_PI: f32 = f32::consts::PI * 2.0;
 const MAX_AUDIO: usize = 7068;
 const MAX_AUX: usize = 2;
 
-pub(crate) enum AudioProcessorCmd {
+pub enum AudioProcessorCmd {
     NewChain(FilterChain),
 }
 
@@ -84,6 +85,7 @@ impl RTProcessor {
                 ui_tx,
                 params,
                 bg_rx,
+                FilterZoneSettings::default(),
             );
             buffer_zone.main();
         });

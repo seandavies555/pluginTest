@@ -22,9 +22,9 @@ pub const BUFFER_SIZE: usize = RECORDING_LENGTH * 96000;
 
 pub const RATIO_FOR_OVERLAP: f32 = 1.25;
 
-pub(crate) mod chain;
+pub mod chain;
 mod fft_zone;
-mod filter_zone;
+pub mod filter_zone;
 
 pub struct BGProcessor {
     /// Contains the audio from the microphones.
@@ -47,26 +47,30 @@ pub struct BGProcessor {
     params: Arc<AudaiParams>,
 
     fft_zone: FftZone,
+
+    /// Track the last chain ID we were processing to detect chain switches
+    last_processed_chain_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct AudioToBg {
-    pub(crate) audio: Vec<Vec<f32>>,
-    pub(crate) audio_samples: usize,
-    pub(crate) aux_inputs: Vec<Vec<f32>>,
-    pub(crate) aux_samples: usize,
-    pub(crate) chain_id: Option<Uuid>,
-    pub(crate) counter: usize,
+pub struct AudioToBg {
+    pub audio: Vec<Vec<f32>>,
+    pub audio_samples: usize,
+    pub aux_inputs: Vec<Vec<f32>>,
+    pub aux_samples: usize,
+    pub chain_id: Option<Uuid>,
+    pub counter: usize,
 }
 
 impl BGProcessor {
-    pub(crate) fn new(
+    pub fn new(
         no_aux_buffers: usize,
         fs: f32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
         params: Arc<AudaiParams>,
         audio_rx: triple_buffer::Output<AudioToBg>,
+        filter_zone_settings: filter_zone::FilterZoneSettings,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
@@ -79,7 +83,8 @@ impl BGProcessor {
         let mut ref_audio_mono_buffer = CircularBuffer::boxed();
         ref_audio_mono_buffer.fill(0.0);
 
-        let filter_zone = FilterZone::new(fs, audio_processor_tx.clone(), ui_tx.clone());
+        let filter_zone =
+            FilterZone::new(fs, audio_processor_tx.clone(), ui_tx.clone(), filter_zone_settings);
 
         Self {
             aux_circular_buffers,
@@ -92,6 +97,7 @@ impl BGProcessor {
             filter_zone,
             params,
             fft_zone: FftZone::new(fs),
+            last_processed_chain_id: None,
         }
     }
 
@@ -105,22 +111,33 @@ impl BGProcessor {
         }
     }
 
-    fn updated_audio_available(&mut self) -> bool {
+    pub fn updated_audio_available(&mut self) -> bool {
         let prev_counter = self.audio_rx.peek_output_buffer().counter;
-        self.audio_rx.update();
+        let updated = self.audio_rx.update();
         let new_counter = self.audio_rx.peek_output_buffer().counter;
         let diff = new_counter - prev_counter;
         if diff > 1 {
             nih_log!("Missed audio buffer, diff was {}", diff);
         }
-        diff != 0
+        updated
     }
 
-    fn handle_new_audio(&mut self) {
-        let audio = self.audio_rx.peek_output_buffer();
-        let new_samples = self.audio_rx.peek_output_buffer().audio_samples;
-        let aux_inputs = &audio.aux_inputs;
-        let audio = &audio.audio;
+    pub fn handle_new_audio(&mut self) {
+        let buffer = self.audio_rx.peek_output_buffer();
+        let new_samples = buffer.audio_samples;
+        let aux_inputs = &buffer.aux_inputs;
+        let audio = &buffer.audio;
+
+        let chain_id = buffer.chain_id;
+        let chain_id_matches = self.filter_zone.chain_id_matches(chain_id);
+
+        // If we have a new chain being evaluated.
+        if self.last_processed_chain_id != chain_id {
+            self.samples_since_calc = 0;
+
+            self.last_processed_chain_id = chain_id;
+        }
+
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(&aux_channel[0..new_samples]);
@@ -138,15 +155,12 @@ impl BGProcessor {
 
         self.ref_audio_mono_buffer.extend(mono_audio);
 
-        let chain_id = self.audio_rx.peek_output_buffer().chain_id;
-        if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
+        if chain_id_matches && !self.params.paused.value() {
             self.samples_since_calc += new_samples;
             if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
                 self.compare_aux_with_audio(chain_id.unwrap());
                 self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
             }
-        } else {
-            self.samples_since_calc = 0;
         }
     }
 

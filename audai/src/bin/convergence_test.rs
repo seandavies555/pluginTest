@@ -8,10 +8,14 @@ use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;
 use clap::Parser;
-use rand::Rng;
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
 use uuid::Uuid;
+
+/// Fixed seed for reproducible testing
+const FIXED_SEED: u64 = 42;
 
 /// Binary that runs the `BGProcessor` convergence test.
 /// This verifies the genetic algorithm can converge on a target filter response over time.
@@ -33,7 +37,13 @@ fn main() {
     let (mut target_filters, mut bg_filters) =
         initialize_filters(&target_filter_designs, config.num_aux_channels);
 
-    let mut rng = rand::rng();
+    let mut rng: StdRng = if args.fixed_seed {
+        println!("Using fixed seed: {FIXED_SEED}\n");
+        SeedableRng::seed_from_u64(FIXED_SEED)
+    } else {
+        let mut thread_rng = rand::rng();
+        StdRng::from_rng(&mut thread_rng)
+    };
     let mut state = TestState::new();
 
     println!("Starting test loop...\n");
@@ -106,6 +116,10 @@ struct Args {
     /// exceeded.
     #[arg(short = 'r', long, default_value_t = 1.2)]
     max_degradation_ratio: f32,
+
+    /// Use a fixed seed for reproducible results
+    #[arg(long, default_value_t = false)]
+    fixed_seed: bool,
 }
 
 /// Test configuration parameters

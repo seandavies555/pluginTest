@@ -63,13 +63,13 @@ jobs:
         working-directory: audai/ui
 
       - name: Check Convergence Debug
-        run: cargo run --bin convergence_test -- --sim-time 6 --fixed-filters
+        run: cargo run --bin convergence_test -- --sim-time 6 --fixed-filters --fixed-seed
 
       - name: Check Convergence Release
-        run: cargo run --bin convergence_test --release -- --sim-time 6 --fixed-filters
+        run: cargo run --bin convergence_test --release -- --sim-time 6 --fixed-filters --fixed-seed
 
       - name: Check Convergence Release-Ci
-        run: cargo run --bin convergence_test --profile release-ci -- --sim-time 6 --fixed-filters
+        run: cargo run --bin convergence_test --profile release-ci -- --sim-time 6 --fixed-filters --fixed-seed
 
       - name: upload artifact
         uses: actions/upload-artifact@v4

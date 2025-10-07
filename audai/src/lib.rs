@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -23,11 +24,85 @@ pub struct AudaiParams {
 
     #[id = "paused"]
     pub paused: BoolParam,
+
+    // Filter Zone Settings
+    #[id = "chains_per_generation"]
+    pub chains_per_generation: IntParam,
+
+    #[id = "filters_per_chain"]
+    pub filters_per_chain: IntParam,
+
+    #[id = "scores_needed"]
+    pub scores_needed: IntParam,
+
+    #[id = "score_threshold"]
+    pub score_threshold: FloatParam,
+
+    #[id = "promotion_percentage"]
+    pub promotion_percentage: FloatParam,
+
+    #[id = "random_percentage"]
+    pub random_percentage: FloatParam,
+
+    #[id = "max_attempts"]
+    pub max_attempts: IntParam,
 }
 
-impl Default for AudaiParams {
-    fn default() -> Self {
-        Self { bypass: BoolParam::new("Bypass", false), paused: BoolParam::new("Pause", false) }
+impl AudaiParams {
+    pub fn new(settings_changed: &Arc<AtomicBool>) -> Self {
+        Self {
+            bypass: BoolParam::new("Bypass", false),
+            paused: BoolParam::new("Pause", false),
+            chains_per_generation: IntParam::new(
+                "Chains Per Generation",
+                10,
+                IntRange::Linear { min: 1, max: 100 },
+            )
+            .with_callback(Self::settings_changed_callback(settings_changed)),
+            filters_per_chain: IntParam::new(
+                "Filters Per Chain",
+                5,
+                IntRange::Linear { min: 1, max: 20 },
+            )
+            .with_callback(Self::settings_changed_callback(settings_changed)),
+            scores_needed: IntParam::new(
+                "Scores Needed",
+                10,
+                IntRange::Linear { min: 1, max: 100 },
+            )
+            .with_callback(Self::settings_changed_callback(settings_changed)),
+            score_threshold: FloatParam::new(
+                "Score Threshold",
+                0.01,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_callback(Self::settings_changed_callback(settings_changed)),
+            promotion_percentage: FloatParam::new(
+                "Promotion Percentage",
+                0.3,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_callback(Self::settings_changed_callback(settings_changed)),
+            random_percentage: FloatParam::new(
+                "Random Percentage",
+                0.1,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_callback(Self::settings_changed_callback(settings_changed)),
+            max_attempts: IntParam::new(
+                "Max Attempts",
+                1000,
+                IntRange::Linear { min: 1, max: 10000 },
+            )
+            .with_callback(Self::settings_changed_callback(settings_changed)),
+        }
+    }
+
+    fn settings_changed_callback<T>(
+        settings_changed: &Arc<AtomicBool>,
+    ) -> Arc<dyn Fn(T) + Send + Sync> {
+        let settings_changed = settings_changed.clone();
+        Arc::new(move |_| settings_changed.store(true, Ordering::Release))
     }
 }
 
@@ -39,15 +114,20 @@ pub struct Audai {
     diff: Arc<AtomicF32>,
 
     ui_rx: Arc<Mutex<Option<mpsc::Receiver<UiCmd>>>>,
+
+    settings_changed: Arc<AtomicBool>,
 }
 
 impl Default for Audai {
     fn default() -> Self {
+        let settings_changed = Arc::new(AtomicBool::new(false));
+
         Self {
-            params: Arc::new(AudaiParams::default()),
+            params: Arc::new(AudaiParams::new(&settings_changed)),
             audio_processor: None,
             ui_rx: Arc::new(Mutex::new(None)),
             diff: Arc::new(AtomicF32::new(0.0)),
+            settings_changed,
         }
     }
 }
@@ -84,8 +164,13 @@ impl Plugin for Audai {
         nih_log!("initialise called");
 
         let (ui_tx, ui_rx) = mpsc::channel();
-        self.audio_processor =
-            Some(RTProcessor::new(*audio_io_layout, *buffer_config, ui_tx, self.params.clone()));
+        self.audio_processor = Some(RTProcessor::new(
+            *audio_io_layout,
+            *buffer_config,
+            ui_tx,
+            self.params.clone(),
+            self.settings_changed.clone(),
+        ));
 
         if let Some(mut lock) = self.ui_rx.try_lock_for(Duration::from_millis(500)) {
             let _ = lock.replace(ui_rx);

@@ -1,13 +1,16 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use audai::AudaiParams;
 use audai::bg_thread::chain::FilterChain;
-use audai::bg_thread::filter_zone::FilterZoneSettings;
+use audai::bg_thread::filter_zone::is_filter_allowed;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;
 use clap::Parser;
+use nih_plug::params::{BoolParam, FloatParam, IntParam};
+use nih_plug::prelude::{FloatRange, IntRange};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rust_dsp::filter::FilterWithTaps;
@@ -23,19 +26,18 @@ const FIXED_SEED: u64 = 42;
 /// Run with: cargo run --bin `convergence_test` --release
 fn main() {
     let args = Args::parse();
-    let config = TestConfig::from_args(&args);
 
-    config.print_header();
+    args.print_header();
 
-    let (mut bg_processor, audio_processor_rx, ui_rx, mut audio_input) = setup_test(&config);
+    let (mut bg_processor, audio_processor_rx, ui_rx, mut audio_input) = setup_test(&args);
 
     let target_filter_designs = if args.fixed_filters {
-        create_target_filters(config.sample_rate)
+        create_target_filters(args.sample_rate)
     } else {
-        create_random_target_filters(config.sample_rate, 5)
+        create_random_target_filters(args.sample_rate, 5)
     };
     let (mut target_filters, mut bg_filters) =
-        initialize_filters(&target_filter_designs, config.num_aux_channels);
+        initialize_filters(&target_filter_designs, args.num_aux_channels);
 
     let mut rng: StdRng = if args.fixed_seed {
         println!("Using fixed seed: {FIXED_SEED}\n");
@@ -48,20 +50,20 @@ fn main() {
 
     println!("Starting test loop...\n");
 
-    for iteration in 0..config.max_iterations() {
+    for iteration in 0..args.max_iterations() {
         process_messages(
             &audio_processor_rx,
             &ui_rx,
             &mut state,
             &mut bg_filters,
-            config.num_aux_channels,
+            args.num_aux_channels,
         );
 
         generate_and_process_audio(
             &mut rng,
             &mut target_filters,
             &mut bg_filters,
-            &config,
+            &args,
             state.current_chain_id,
             iteration,
             audio_input.input_buffer_publisher(),
@@ -71,13 +73,13 @@ fn main() {
             bg_processor.handle_new_audio();
         }
 
-        update_progress(&mut state, &config, config.block_size, iteration);
+        update_progress(&mut state, &args, args.block_size, iteration);
     }
 
     let exit_code = display_and_verify_results(
-        &state,
+        &mut state,
         &target_filter_designs,
-        &config,
+        &args,
         args.max_degradation_ratio,
     );
     std::process::exit(exit_code);
@@ -120,45 +122,99 @@ struct Args {
     /// Use a fixed seed for reproducible results
     #[arg(long, default_value_t = false)]
     fixed_seed: bool,
+
+    /// Number of filter chains per generation
+    #[arg(long, default_value_t = 10)]
+    chains_per_generation: usize,
+
+    /// Number of filters per chain
+    #[arg(long, default_value_t = 5)]
+    filters_per_chain: usize,
+
+    /// Number of scores needed before advancing to next chain
+    #[arg(long, default_value_t = 10)]
+    scores_needed: usize,
+
+    /// Score threshold for accepting samples
+    #[arg(long, default_value_t = 0.00001)]
+    score_threshold: f32,
+
+    /// Percentage of best chains promoted to next generation (0.0 to 1.0)
+    #[arg(long, default_value_t = 0.3)]
+    promotion_percentage: f32,
+
+    /// Percentage of random filters added to gene pool (0.0 to 1.0)
+    #[arg(long, default_value_t = 0.1)]
+    random_percentage: f32,
+
+    /// Maximum attempts when generating valid filter chains
+    #[arg(long, default_value_t = 1000)]
+    max_attempts: usize,
 }
 
-/// Test configuration parameters
-struct TestConfig {
-    sample_rate: f32,
-    block_size: usize,
-    num_aux_channels: usize,
-    num_main_channels: usize,
-    simulation_time_minutes: f32,
-}
-
-impl TestConfig {
-    fn from_args(args: &Args) -> Self {
-        Self {
-            sample_rate: args.sample_rate,
-            block_size: args.block_size,
-            num_aux_channels: args.num_aux_channels,
-            num_main_channels: args.num_main_channels,
-            simulation_time_minutes: args.sim_time,
+impl From<&Args> for AudaiParams {
+    fn from(val: &Args) -> Self {
+        AudaiParams {
+            bypass: BoolParam::new("Bypass", false),
+            paused: BoolParam::new("Pause", false),
+            chains_per_generation: IntParam::new(
+                "Chains Per Generation",
+                val.chains_per_generation as i32,
+                IntRange::Linear { min: 1, max: 100 },
+            ),
+            filters_per_chain: IntParam::new(
+                "Filters Per Chain",
+                val.filters_per_chain as i32,
+                IntRange::Linear { min: 1, max: 20 },
+            ),
+            scores_needed: IntParam::new(
+                "Scores Needed",
+                val.scores_needed as i32,
+                IntRange::Linear { min: 1, max: 100 },
+            ),
+            score_threshold: FloatParam::new(
+                "Score Threshold",
+                val.score_threshold,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            ),
+            promotion_percentage: FloatParam::new(
+                "Promotion Percentage",
+                val.promotion_percentage,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            ),
+            random_percentage: FloatParam::new(
+                "Random Percentage",
+                val.random_percentage,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            ),
+            max_attempts: IntParam::new(
+                "Max Attempts",
+                val.max_attempts as i32,
+                IntRange::Linear { min: 1, max: 10000 },
+            ),
         }
     }
-    fn total_samples(&self) -> usize {
-        (self.simulation_time_minutes * 60.0 * self.sample_rate) as usize
+}
+
+impl Args {
+    pub(crate) fn total_samples(&self) -> usize {
+        (self.sim_time * 60.0 * self.sample_rate) as usize
     }
 
-    fn max_iterations(&self) -> usize {
+    pub(crate) fn max_iterations(&self) -> usize {
         self.total_samples() / self.block_size
     }
 
-    fn samples_per_minute(&self) -> usize {
+    pub(crate) fn samples_per_minute(&self) -> usize {
         (60.0 * self.sample_rate) as usize
     }
 
-    fn print_header(&self) {
+    pub(crate) fn print_header(&self) {
         println!("\n=== BGProcessor Convergence Test ===\n");
         println!("Sample Rate: {} Hz", self.sample_rate);
         println!("Block Size: {} samples", self.block_size);
         println!("Aux Channels: {}", self.num_aux_channels);
-        println!("Simulation Time: {} minutes", self.simulation_time_minutes);
+        println!("Simulation Time: {} minutes", self.sim_time);
         println!("Total Samples: {}", self.total_samples());
         println!("Max Iterations: {}", self.max_iterations());
     }
@@ -191,7 +247,7 @@ impl TestState {
 
 /// Setup communication channels, triple buffer, and `BGProcessor`
 fn setup_test(
-    config: &TestConfig,
+    args: &Args,
 ) -> (
     BGProcessor,
     mpsc::Receiver<AudioProcessorCmd>,
@@ -204,29 +260,25 @@ fn setup_test(
 
     // Create triple buffer for audio communication
     let initial_audio_data = AudioToBg {
-        audio: vec![vec![0.0; config.block_size]; config.num_main_channels],
-        audio_samples: config.block_size,
-        aux_inputs: vec![vec![0.0; config.block_size]; config.num_aux_channels],
-        aux_samples: config.block_size,
+        audio: vec![vec![0.0; args.block_size]; args.num_main_channels],
+        audio_samples: args.block_size,
+        aux_inputs: vec![vec![0.0; args.block_size]; args.num_aux_channels],
+        aux_samples: args.block_size,
         chain_id: None,
         counter: 0,
     };
 
     let (audio_input, audio_output) = triple_buffer::triple_buffer(&initial_audio_data);
 
-    // Create parameters
-    let params = Arc::new(AudaiParams::default());
-
-    // Create BGProcessor with default filter zone settings
-    let filter_zone_settings = FilterZoneSettings::default();
+    // Create BGProcessor with filter zone settings from args
     let bg_processor = BGProcessor::new(
-        config.num_aux_channels,
-        config.sample_rate,
+        args.num_aux_channels,
+        args.sample_rate,
         audio_processor_tx,
         ui_tx,
-        params,
+        Arc::new(args.into()),
         audio_output,
-        filter_zone_settings,
+        Arc::new(AtomicBool::new(false)),
     );
 
     println!("BGProcessor created successfully\n");
@@ -244,6 +296,15 @@ fn create_target_filters(sample_rate: f32) -> Vec<FilterDesign> {
         FilterDesign::new(1.0 / 0.4, 2560.0, 5.0, sample_rate, FilterType::Bell),
         FilterDesign::new(1.0 / 0.4, 10240.0, 5.0, sample_rate, FilterType::Bell),
     ];
+    for (i, filter) in filters.iter().enumerate() {
+        println!(
+            "  Filter {}: freq={:8.2} Hz, Q={:5.2}, gain={:6.2} dB",
+            i + 1,
+            filter.freq,
+            filter.q,
+            filter.gain
+        );
+    }
     println!();
     filters
 }
@@ -251,8 +312,21 @@ fn create_target_filters(sample_rate: f32) -> Vec<FilterDesign> {
 /// Create random target filters that the GA should converge to
 fn create_random_target_filters(sample_rate: f32, num_filters: usize) -> Vec<FilterDesign> {
     println!("Creating {num_filters} random target filters:");
-    let filters: Vec<FilterDesign> =
-        (0..num_filters).map(|_| FilterDesign::new_random_positive(sample_rate)).collect();
+
+    let mut filters = Vec::new();
+
+    let mut attempts = 0;
+    let max_attempts = 10000;
+
+    while filters.len() < num_filters && attempts < max_attempts {
+        let design = FilterDesign::new_random_positive(sample_rate);
+        if is_filter_allowed(&design, &filters) {
+            filters.push(design);
+        }
+        attempts += 1;
+    }
+
+    filters.sort_by(|a, b| a.freq.partial_cmp(&b.freq).unwrap());
 
     for (i, filter) in filters.iter().enumerate() {
         println!(
@@ -332,21 +406,21 @@ fn generate_and_process_audio(
     rng: &mut impl Rng,
     target_filters: &mut [Vec<FilterWithTaps>],
     bg_filters: &mut [Vec<FilterWithTaps>],
-    config: &TestConfig,
+    args: &Args,
     current_chain_id: Option<Uuid>,
     iteration: usize,
     mut input_buffer: triple_buffer::InputPublishGuard<AudioToBg>,
 ) {
     // Generate white noise for reference audio directly into buffer
-    for ch in 0..config.num_main_channels {
-        for sample_idx in 0..config.block_size {
+    for ch in 0..args.num_main_channels {
+        for sample_idx in 0..args.block_size {
             input_buffer.audio[ch][sample_idx] = rng.random_range(-1.0..1.0);
         }
     }
 
     // Generate aux audio by processing main audio through target filters + bg filters
-    for aux_idx in 0..config.num_aux_channels {
-        for sample_idx in 0..config.block_size {
+    for aux_idx in 0..args.num_aux_channels {
+        for sample_idx in 0..args.block_size {
             // Start with mono mix of main audio
             let mono_sample: f32 = input_buffer.audio.iter().map(|ch| ch[sample_idx]).sum::<f32>()
                 / input_buffer.audio.len() as f32;
@@ -368,22 +442,17 @@ fn generate_and_process_audio(
     }
 
     // Set metadata
-    input_buffer.audio_samples = config.block_size;
-    input_buffer.aux_samples = config.block_size;
+    input_buffer.audio_samples = args.block_size;
+    input_buffer.aux_samples = args.block_size;
     input_buffer.chain_id = current_chain_id;
     input_buffer.counter = iteration;
 }
 
 /// Update progress tracking and print when a minute has elapsed
-fn update_progress(
-    state: &mut TestState,
-    config: &TestConfig,
-    block_size: usize,
-    iteration: usize,
-) {
+fn update_progress(state: &mut TestState, args: &Args, block_size: usize, iteration: usize) {
     state.samples_processed += block_size;
 
-    if state.samples_processed >= (state.minutes_elapsed + 1) * config.samples_per_minute() {
+    if state.samples_processed >= (state.minutes_elapsed + 1) * args.samples_per_minute() {
         let minute_duration = state.minute_start_time.elapsed();
         state.minutes_elapsed += 1;
         println!(
@@ -398,9 +467,9 @@ fn update_progress(
 
 /// Display and verify test results
 fn display_and_verify_results(
-    state: &TestState,
+    state: &mut TestState,
     target_filter_designs: &[FilterDesign],
-    config: &TestConfig,
+    args: &Args,
     max_degradation_ratio: f32,
 ) -> i32 {
     let total_test_duration = state.test_start_time.elapsed();
@@ -414,7 +483,7 @@ fn display_and_verify_results(
     );
     println!(
         "Simulation speed: {:.2}x realtime",
-        (config.simulation_time_minutes * 60.0) as f64 / total_test_duration.as_secs_f64()
+        (args.sim_time * 60.0) as f64 / total_test_duration.as_secs_f64()
     );
 
     // Display target filters
@@ -431,16 +500,21 @@ fn display_and_verify_results(
 
     // Display best filters from each generation
     println!("\n--- Best Filters by Generation ---");
-    for (gen_idx, chain) in state.best_chains.iter().enumerate() {
-        println!("\nGeneration {} (score: {:.6}):", gen_idx + 1, state.best_scores[gen_idx]);
-        for (i, filter) in chain.filters.iter().enumerate() {
-            println!(
-                "  Filter {}: freq={:8.2} Hz, Q={:5.2}, gain={:6.2} dB",
-                i + 1,
-                filter.freq,
-                filter.q,
-                filter.gain
-            );
+    let max_gen = state.best_chains.len();
+    for (gen_idx, chain) in state.best_chains.iter_mut().enumerate() {
+        if gen_idx == 0 || gen_idx == max_gen || gen_idx % 10 == 0 {
+            println!("\nGeneration {} (score: {:.6}):", gen_idx + 1, state.best_scores[gen_idx]);
+            chain.filters.sort_by(|a, b| a.freq.partial_cmp(&b.freq).unwrap());
+
+            for (i, filter) in chain.filters.iter().enumerate() {
+                println!(
+                    "  Filter {}: freq={:8.2} Hz, Q={:5.2}, gain={:6.2} dB",
+                    i + 1,
+                    filter.freq,
+                    filter.q,
+                    filter.gain
+                );
+            }
         }
     }
 

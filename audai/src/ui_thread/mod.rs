@@ -30,6 +30,7 @@ pub(crate) struct Data {
 }
 
 #[allow(clippy::enum_variant_names)]
+#[derive(Debug, Clone)]
 pub enum UiCmd {
     NewStf { data: Vec<FreqValue> },
     NewBestChain { chain: FilterChain, score: f32, diff: Vec<FreqValue> },

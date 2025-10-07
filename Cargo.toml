@@ -3,6 +3,10 @@ members = ["audai", "rust_dsp", "xtask", "nih_plug_webview"]
 exclude = ["nih-plug"]
 resolver = "3"
 
+[profile.release-ci]
+inherits = "release"
+incremental = true
+
 [workspace.lints.rust]
 keyword_idents = { level = "warn", priority = -1 }
 

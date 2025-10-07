@@ -455,12 +455,11 @@ fn display_and_verify_results(
         let degradation_ratio = last_score / first_score;
 
         if degradation_ratio > max_degradation_ratio {
-            eprintln!(
-                "\n✗ Test failed! Score degraded by {:.2}x (threshold: {:.2}x)",
-                degradation_ratio, max_degradation_ratio
+            println!(
+                "\n✗ Test failed! Score degraded by {degradation_ratio:.2}x (threshold: {max_degradation_ratio:.2}x)"
             );
-            eprintln!("  First score: {first_score:.6}");
-            eprintln!("  Last score:  {last_score:.6}");
+            println!("  First score: {first_score:.6}");
+            println!("  Last score:  {last_score:.6}");
             return 1;
         }
 
@@ -470,15 +469,14 @@ fn display_and_verify_results(
             0
         } else {
             println!(
-                "\n✓ Test passed! Scores did not improve, but degradation ({:.2}x) is within \
-                 threshold ({:.2}x)",
-                degradation_ratio, max_degradation_ratio
+                "\n✓ Test passed! Scores did not improve, but degradation ({degradation_ratio:.2}x) is within \
+                 threshold ({max_degradation_ratio:.2}x)"
             );
             0
         }
     } else {
-        eprintln!("\n✗ Test failed! Not enough generations completed to verify convergence.");
-        eprintln!("Only {} generation(s) completed.", state.best_scores.len());
+        println!("\n✗ Test failed! Not enough generations completed to verify convergence.");
+        println!("Only {} generation(s) completed.", state.best_scores.len());
         1
     }
 }

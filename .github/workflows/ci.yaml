@@ -68,6 +68,9 @@ jobs:
       - name: Check Convergence Release
         run: cargo run --bin convergence_test --release -- --sim-time 6 --fixed-filters
 
+      - name: Check Convergence Release-Ci
+        run: cargo run --bin convergence_test --profile release-ci -- --sim-time 6 --fixed-filters
+
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:

@@ -73,7 +73,7 @@ impl AudaiParams {
             .with_callback(Self::settings_changed_callback(settings_changed)),
             score_threshold: FloatParam::new(
                 "Score Threshold",
-                0.01,
+                0.0001,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_callback(Self::settings_changed_callback(settings_changed)),

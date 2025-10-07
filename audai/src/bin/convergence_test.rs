@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use audai::AudaiParams;
 use audai::bg_thread::chain::FilterChain;
+use audai::bg_thread::filter_zone::FilterZoneSettings;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;
@@ -21,7 +22,7 @@ fn main() {
         block_size: 4096,
         num_aux_channels: 1,
         num_main_channels: 2,
-        simulation_time_minutes: 60.0,
+        simulation_time_minutes: 360.0,
     };
 
     config.print_header();
@@ -154,7 +155,8 @@ fn setup_test(
     // Create parameters
     let params = Arc::new(AudaiParams::default());
 
-    // Create BGProcessor
+    // Create BGProcessor with default filter zone settings
+    let filter_zone_settings = FilterZoneSettings::default();
     let bg_processor = BGProcessor::new(
         config.num_aux_channels,
         config.sample_rate,
@@ -162,6 +164,7 @@ fn setup_test(
         ui_tx,
         params,
         audio_output,
+        filter_zone_settings,
     );
 
     println!("BGProcessor created successfully\n");

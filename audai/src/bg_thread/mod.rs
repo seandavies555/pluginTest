@@ -24,7 +24,7 @@ pub const RATIO_FOR_OVERLAP: f32 = 1.25;
 
 pub mod chain;
 mod fft_zone;
-mod filter_zone;
+pub mod filter_zone;
 
 pub struct BGProcessor {
     /// Contains the audio from the microphones.
@@ -67,6 +67,7 @@ impl BGProcessor {
         ui_tx: mpsc::Sender<UiCmd>,
         params: Arc<AudaiParams>,
         audio_rx: triple_buffer::Output<AudioToBg>,
+        filter_zone_settings: filter_zone::FilterZoneSettings,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
@@ -79,7 +80,8 @@ impl BGProcessor {
         let mut ref_audio_mono_buffer = CircularBuffer::boxed();
         ref_audio_mono_buffer.fill(0.0);
 
-        let filter_zone = FilterZone::new(fs, audio_processor_tx.clone(), ui_tx.clone());
+        let filter_zone =
+            FilterZone::new(fs, audio_processor_tx.clone(), ui_tx.clone(), filter_zone_settings);
 
         Self {
             aux_circular_buffers,

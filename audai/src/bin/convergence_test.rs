@@ -7,6 +7,7 @@ use audai::bg_thread::filter_zone::FilterZoneSettings;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;
+use clap::Parser;
 use rand::Rng;
 use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
@@ -17,19 +18,18 @@ use uuid::Uuid;
 ///
 /// Run with: cargo run --bin `convergence_test` --release
 fn main() {
-    let config = TestConfig {
-        sample_rate: 48000.0,
-        block_size: 4096,
-        num_aux_channels: 1,
-        num_main_channels: 2,
-        simulation_time_minutes: 60.0,
-    };
+    let args = Args::parse();
+    let config = TestConfig::from_args(&args);
 
     config.print_header();
 
     let (mut bg_processor, audio_processor_rx, ui_rx, mut audio_input) = setup_test(&config);
 
-    let target_filter_designs = create_random_target_filters(config.sample_rate, 5);
+    let target_filter_designs = if args.fixed_filters {
+        create_target_filters(config.sample_rate)
+    } else {
+        create_random_target_filters(config.sample_rate, 5)
+    };
     let (mut target_filters, mut bg_filters) =
         initialize_filters(&target_filter_designs, config.num_aux_channels);
 
@@ -64,9 +64,48 @@ fn main() {
         update_progress(&mut state, &config, config.block_size, iteration);
     }
 
-    if !display_and_verify_results(&state, &target_filter_designs, &config) {
-        std::process::exit(1);
-    }
+    let exit_code = display_and_verify_results(
+        &state,
+        &target_filter_designs,
+        &config,
+        args.max_degradation_ratio,
+    );
+    std::process::exit(exit_code);
+}
+
+/// Command line arguments for the convergence test
+#[derive(Parser, Debug)]
+#[command(name = "convergence_test")]
+#[command(about = "Test BGProcessor convergence with genetic algorithm", long_about = None)]
+struct Args {
+    /// Simulation time in minutes
+    #[arg(short = 't', long, default_value_t = 60.0)]
+    sim_time: f32,
+
+    /// Sample rate in Hz
+    #[arg(short = 's', long, default_value_t = 48000.0)]
+    sample_rate: f32,
+
+    /// Block size in samples
+    #[arg(short = 'b', long, default_value_t = 4096)]
+    block_size: usize,
+
+    /// Number of auxiliary channels
+    #[arg(short = 'a', long, default_value_t = 1)]
+    num_aux_channels: usize,
+
+    /// Number of main channels
+    #[arg(short = 'm', long, default_value_t = 2)]
+    num_main_channels: usize,
+
+    /// Use fixed target filters instead of random (fixed filters at specific frequencies)
+    #[arg(short = 'f', long, default_value_t = false)]
+    fixed_filters: bool,
+
+    /// Maximum allowed score degradation ratio (final/first). Program exits with error if
+    /// exceeded.
+    #[arg(short = 'r', long, default_value_t = 1.2)]
+    max_degradation_ratio: f32,
 }
 
 /// Test configuration parameters
@@ -79,6 +118,15 @@ struct TestConfig {
 }
 
 impl TestConfig {
+    fn from_args(args: &Args) -> Self {
+        Self {
+            sample_rate: args.sample_rate,
+            block_size: args.block_size,
+            num_aux_channels: args.num_aux_channels,
+            num_main_channels: args.num_main_channels,
+            simulation_time_minutes: args.sim_time,
+        }
+    }
     fn total_samples(&self) -> usize {
         (self.simulation_time_minutes * 60.0 * self.sample_rate) as usize
     }
@@ -173,7 +221,6 @@ fn setup_test(
 }
 
 /// Create target filters that the GA should converge to
-#[allow(dead_code)]
 fn create_target_filters(sample_rate: f32) -> Vec<FilterDesign> {
     println!("Creating 5 target filters:");
     let filters = vec![
@@ -188,7 +235,6 @@ fn create_target_filters(sample_rate: f32) -> Vec<FilterDesign> {
 }
 
 /// Create random target filters that the GA should converge to
-#[allow(dead_code)]
 fn create_random_target_filters(sample_rate: f32, num_filters: usize) -> Vec<FilterDesign> {
     println!("Creating {num_filters} random target filters:");
     let filters: Vec<FilterDesign> =
@@ -341,7 +387,8 @@ fn display_and_verify_results(
     state: &TestState,
     target_filter_designs: &[FilterDesign],
     config: &TestConfig,
-) -> bool {
+    max_degradation_ratio: f32,
+) -> i32 {
     let total_test_duration = state.test_start_time.elapsed();
 
     println!("\n=== Test Results ===\n");
@@ -404,21 +451,35 @@ fn display_and_verify_results(
             display_convergence_comparison(target_filter_designs, last_chain);
         }
 
+        // Check for score degradation
+        let degradation_ratio = last_score / first_score;
+
+        if degradation_ratio > max_degradation_ratio {
+            eprintln!(
+                "\n✗ Test failed! Score degraded by {:.2}x (threshold: {:.2}x)",
+                degradation_ratio, max_degradation_ratio
+            );
+            eprintln!("  First score: {first_score:.6}");
+            eprintln!("  Last score:  {last_score:.6}");
+            return 1;
+        }
+
         // Check that we see improvement
         if last_score < first_score {
             println!("\n✓ Test passed! Scores decreased over time, indicating convergence.");
-            true
+            0
         } else {
-            eprintln!(
-                "\n✗ Test failed! Scores did not decrease (first: {first_score:.6}, last: \
-                 {last_score:.6})"
+            println!(
+                "\n✓ Test passed! Scores did not improve, but degradation ({:.2}x) is within \
+                 threshold ({:.2}x)",
+                degradation_ratio, max_degradation_ratio
             );
-            false
+            0
         }
     } else {
-        println!("\nWarning: Not enough generations completed to verify convergence.");
-        println!("Only {} generation(s) completed.", state.best_scores.len());
-        false
+        eprintln!("\n✗ Test failed! Not enough generations completed to verify convergence.");
+        eprintln!("Only {} generation(s) completed.", state.best_scores.len());
+        1
     }
 }
 

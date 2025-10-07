@@ -62,6 +62,12 @@ jobs:
         run: npm run lint-check
         working-directory: audai/ui
 
+      - name: Check Convergence Debug
+        run: cargo run --bin convergence_test -- --sim-time 6 --fixed-filters
+
+      - name: Check Convergence Release
+        run: cargo run --bin convergence_test --release -- --sim-time 6 --fixed-filters
+
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:

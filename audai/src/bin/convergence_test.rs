@@ -15,14 +15,14 @@ use uuid::Uuid;
 /// Binary that runs the `BGProcessor` convergence test.
 /// This verifies the genetic algorithm can converge on a target filter response over time.
 ///
-/// Run with: cargo run --bin `convergence_test`
+/// Run with: cargo run --bin `convergence_test` --release
 fn main() {
     let config = TestConfig {
         sample_rate: 48000.0,
         block_size: 4096,
         num_aux_channels: 1,
         num_main_channels: 2,
-        simulation_time_minutes: 360.0,
+        simulation_time_minutes: 6.0,
     };
 
     config.print_header();

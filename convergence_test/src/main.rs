@@ -114,7 +114,7 @@ struct Args {
 
     /// Maximum allowed score degradation ratio (final/first). Program exits with error if
     /// exceeded.
-    #[arg(short = 'r', long, default_value_t = 1.4)]
+    #[arg(short = 'r', long, default_value_t = 1.3)]
     max_degradation_ratio: f32,
 
     /// Use a fixed seed for reproducible results

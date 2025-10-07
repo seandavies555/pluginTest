@@ -93,7 +93,6 @@ pub(crate) fn create_editor(
             && let Some(ref mut receiver) = *lock
         {
             let mut new_stf = None;
-
             let mut new_best_chain = None;
             while let Ok(ui_cmd) = receiver.try_recv() {
                 match ui_cmd {

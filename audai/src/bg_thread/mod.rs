@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::AudaiParams;
 use crate::bg_thread::fft_zone::{FFT_SIZE, FftZone};
-use crate::bg_thread::filter_zone::{FilterZone, FilterZoneError};
+use crate::bg_thread::filter_zone::FilterZone;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
@@ -105,6 +105,7 @@ impl BGProcessor {
                 self.handle_new_audio();
             }
 
+            // If settings have been changed, we need to deal with it.
             if self.settings_changed.load(std::sync::atomic::Ordering::SeqCst) {
                 println!("resetting filter zone");
                 self.initialise_settings();
@@ -143,12 +144,14 @@ impl BGProcessor {
         let aux_inputs = &buffer.aux_inputs;
         let audio = &buffer.audio;
 
+        // Push the microphone audio into the right buffer.
         for (i, aux_channel) in aux_inputs.iter().enumerate() {
             if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
                 aux_buffer.extend_from_slice(&aux_channel[0..new_samples]);
             }
         }
 
+        // Create mono audio by averaging the input channels and dividing by the number of them.
         // Iterator that yields samples from all channels at each position.
         // Iterates from 0..no_samples
         let mono_audio = (0..new_samples).map(|sample_idx| {
@@ -158,19 +161,40 @@ impl BGProcessor {
             nth_samples.sum::<f32>() / audio.len() as f32
         });
 
+        // Push the mono audio into the buffer.
         self.ref_audio_mono_buffer.extend(mono_audio);
 
-        if self.filter_zone.chain_id_matches(buffer.chain_id) && !self.params.paused.value() {
+        // Don't do anything else if the buffer has no chain id.
+        let Some(chain_id) = buffer.chain_id else { return };
+
+        // If the audio coming in used the filters we expect, and we are not paused in our
+        // evolution.
+        if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
             self.samples_since_calc += new_samples;
-            if self.samples_since_calc as f32 > (FFT_SIZE as f32 * RATIO_FOR_OVERLAP)
-                && let Err(e) = self.compare_aux_with_audio(buffer.chain_id.unwrap())
-            {
-                nih_log!("error in compare aux with audio {}", e);
+        }
+
+        if (self.samples_since_calc as f32) < (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
+            // we dont yet have enough samples for a calculation.
+            return;
+        }
+
+        let (score, chain_id, diff_spectrum) = self.compare_aux_with_audio(chain_id);
+
+        match self.filter_zone.supply_filter_score(score, chain_id, diff_spectrum) {
+            Ok(Some(new_chain)) => {
+                self.samples_since_calc = 0;
+                self.filter_zone.set_new_chain(&new_chain);
+            }
+            Ok(None) => self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT,
+            Err(e) => {
+                self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
+                nih_log!("error in supply filter score {}", e);
             }
         }
     }
 
-    pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) -> Result<(), FilterZoneError> {
+    pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) -> (f32, Uuid, Vec<FreqValue>) {
+        // Get the spectrums for each aux channel.
         let mut aux_spectrums: Vec<Vec<FreqValue>> = self
             .aux_circular_buffers
             .iter()
@@ -180,23 +204,15 @@ impl BGProcessor {
             })
             .collect();
 
+        // Get the spectrum for the reference audio.
         let ref_spectrum = self.fft_zone.fft_with_smoothing(
             self.ref_audio_mono_buffer.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE),
         );
 
-        let ref_avg = get_avg(&ref_spectrum);
-
-        level_match(ref_avg, &mut aux_spectrums);
+        // Match the average levels of the reference and aux spectrums.
+        level_match(&ref_spectrum, &mut aux_spectrums);
 
         let avg_aux_spectrum = get_avg_aux_spectrum(&aux_spectrums);
-
-        if ref_spectrum.len() != avg_aux_spectrum.len() {
-            nih_log!(
-                "avg aux and ref spectrum different lengths {} {}",
-                avg_aux_spectrum.len(),
-                ref_spectrum.len()
-            );
-        }
 
         let diff_spectrum: Vec<FreqValue> = avg_aux_spectrum
             .iter()
@@ -207,21 +223,13 @@ impl BGProcessor {
             })
             .collect();
 
-        let average_score = diff_spectrum
+        let score = diff_spectrum
             .iter()
             .map(|aux_value| f32::powf(f32::abs(aux_value.magnitude), 2.0))
             .sum::<f32>()
             / diff_spectrum.len() as f32;
 
-        if let Some(new_chain) =
-            self.filter_zone.supply_filter_score(average_score, chain_id, diff_spectrum)?
-        {
-            self.samples_since_calc = 0;
-            return self.filter_zone.set_new_chain(&new_chain);
-        }
-        self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
-
-        Ok(())
+        (score, chain_id, diff_spectrum)
     }
 }
 
@@ -249,7 +257,8 @@ fn get_avg_aux_spectrum(aux_spectrums: &[Vec<FreqValue>]) -> Vec<FreqValue> {
     final_spectrum
 }
 
-fn level_match(reference_avg: f32, aux_spectrums: &mut [Vec<FreqValue>]) {
+fn level_match(reference_spectrum: &[FreqValue], aux_spectrums: &mut [Vec<FreqValue>]) {
+    let reference_avg = get_avg(reference_spectrum);
     for spectrum in aux_spectrums.iter_mut() {
         let aux_average = get_avg(spectrum);
         let diff = reference_avg - aux_average;

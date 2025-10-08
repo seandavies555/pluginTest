@@ -478,18 +478,6 @@ fn display_and_verify_results(
 ) -> i32 {
     let total_test_duration = state.test_start_time.elapsed();
 
-    println!("\n=== Test Results ===\n");
-    println!("Total generations completed: {}", state.best_scores.len());
-    println!(
-        "Total simulation time: {:.2}s ({:.2} minutes)",
-        total_test_duration.as_secs_f64(),
-        total_test_duration.as_secs_f64() / 60.0
-    );
-    println!(
-        "Simulation speed: {:.2}x realtime",
-        (args.sim_time * 60.0) as f64 / total_test_duration.as_secs_f64()
-    );
-
     // Display target filters
     println!("\n--- Target Filters (What the GA should converge to) ---");
     for (i, design) in target_filter_designs.iter().enumerate() {
@@ -500,6 +488,11 @@ fn display_and_verify_results(
             design.q,
             design.gain
         );
+    }
+
+    println!("\n--- Score Progression ---");
+    for (generation, score) in state.best_scores.iter().enumerate() {
+        println!("  Generation {}: {:.6}", generation + 1, score);
     }
 
     // Display best filters from each generation
@@ -522,10 +515,17 @@ fn display_and_verify_results(
         }
     }
 
-    println!("\n--- Score Progression ---");
-    for (generation, score) in state.best_scores.iter().enumerate() {
-        println!("  Generation {}: {:.6}", generation + 1, score);
-    }
+    println!("\n=== Test Results ===\n");
+    println!("Total generations completed: {}", state.best_scores.len());
+    println!(
+        "Total simulation time: {:.2}s ({:.2} minutes)",
+        total_test_duration.as_secs_f64(),
+        total_test_duration.as_secs_f64() / 60.0
+    );
+    println!(
+        "Simulation speed: {:.2}x realtime",
+        (args.sim_time * 60.0) as f64 / total_test_duration.as_secs_f64()
+    );
 
     // Verify that scores are generally decreasing
     if state.best_scores.len() >= 2 {

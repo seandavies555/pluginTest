@@ -165,7 +165,28 @@ impl FilterMgr {
     }
 
     fn next_generation(&mut self) -> Result<FilterChain, FilterZoneError> {
-        // 1. Sort chains by fitness (lower score is better) and promote the best ones
+        // 1. Sort chains by fitness and promote the best ones
+        let promoted_ids = self.sort_and_promote_chains();
+
+        // 2. Generate a filter pool from promoted chains
+        let mut filter_pool = self.build_filter_pool(&promoted_ids);
+
+        // 3. Add random filters to the pool
+        self.add_random_filters(&mut filter_pool);
+
+        // 4. Create new chains from the filter pool
+        let num_new_chains = self.settings.chains_per_generation - promoted_ids.len();
+        let mut new_chains = self.create_chains_by_crossover(&filter_pool, num_new_chains);
+
+        // 5. Mutate filters in new chains
+        self.mutate_chains(&mut new_chains);
+
+        // 6. Build the new population: promoted chains + new chains
+        self.assemble_new_population(&promoted_ids, new_chains)
+    }
+
+    /// Sort chains by fitness score and select the best ones for promotion
+    fn sort_and_promote_chains(&self) -> Vec<Uuid> {
         let mut sorted_chains: Vec<_> = self
             .current_population_scores
             .iter()
@@ -202,9 +223,13 @@ impl FilterMgr {
             self.settings.chains_per_generation
         );
 
-        // 2. Generate a filter pool from promoted chains
+        promoted_ids
+    }
+
+    /// Build a filter pool from promoted chains
+    fn build_filter_pool(&self, promoted_ids: &[Uuid]) -> Vec<FilterDesign> {
         let mut filter_pool: Vec<FilterDesign> = Vec::new();
-        for chain_id in &promoted_ids {
+        for chain_id in promoted_ids {
             if let Some(chain) = self.chain_pool.get(chain_id) {
                 for filter in &chain.filters {
                     filter_pool.push(*filter);
@@ -212,17 +237,25 @@ impl FilterMgr {
             }
         }
         nih_log!("Filter pool has {} filters from promoted chains", filter_pool.len());
+        filter_pool
+    }
 
-        // 3. Add random filters to the pool (proportion of random filters)
+    /// Add random filters to the gene pool
+    fn add_random_filters(&self, filter_pool: &mut Vec<FilterDesign>) {
         let num_random =
             (filter_pool.len() as f32 * self.settings.random_percentage).round() as usize;
         for _ in 0..num_random {
             filter_pool.push(FilterDesign::new_random(self.fs));
         }
         nih_log!("Added {} random filters, pool now has {} filters", num_random, filter_pool.len());
+    }
 
-        // 4. Create new chains from the filter pool
-        let num_new_chains = self.settings.chains_per_generation - num_promoted;
+    /// Create new chains through crossover from the filter pool
+    fn create_chains_by_crossover(
+        &self,
+        filter_pool: &[FilterDesign],
+        num_new_chains: usize,
+    ) -> Vec<FilterChain> {
         let mut new_chains = Vec::new();
         let mut rng = rand::rng();
 
@@ -256,9 +289,12 @@ impl FilterMgr {
             }
         }
         nih_log!("Created {} new chains from crossover", new_chains.len());
+        new_chains
+    }
 
-        // 5. Mutate filters in new chains
-        for chain in &mut new_chains {
+    /// Mutate filters in the new chains
+    fn mutate_chains(&self, new_chains: &mut [FilterChain]) {
+        for chain in new_chains {
             let mut mutated_filters = Vec::new();
             let mut attempts = 0;
             while mutated_filters.len() < self.settings.filters_per_chain
@@ -281,12 +317,18 @@ impl FilterMgr {
             *chain = FilterChain::new_from_filters(new_filters);
         }
         nih_log!("Mutated all filters in new chains");
+    }
 
-        // 6. Build the new population: promoted chains + new chains
+    /// Assemble the new population from promoted and new chains
+    fn assemble_new_population(
+        &mut self,
+        promoted_ids: &[Uuid],
+        new_chains: Vec<FilterChain>,
+    ) -> Result<FilterChain, FilterZoneError> {
         let mut new_population = IndexMap::new();
 
         // Add promoted chains
-        for chain_id in &promoted_ids {
+        for chain_id in promoted_ids {
             if let Some(chain) = self.chain_pool.get(chain_id) {
                 new_population.insert(*chain_id, chain.clone());
             } else {
@@ -307,7 +349,7 @@ impl FilterMgr {
         nih_log!("time for generation is {}s", self.time_at_gen.elapsed().as_secs());
         self.time_at_gen = Instant::now();
 
-        // Return the new first chain.
+        // Return the new first chain
         let (_, new_chain) =
             self.chain_pool.get_index(0).ok_or(FilterZoneError::FailedToGetChainByIndex(0))?;
 

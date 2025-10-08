@@ -3,11 +3,11 @@ use std::sync::Arc;
 use nih_plug::nih_log;
 use realfft::num_complex::{Complex32, ComplexFloat};
 use realfft::{RealFftPlanner, RealToComplex};
-use rust_dsp::FreqValue;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
+use rust_dsp::{FreqValue, TWO_PI};
 
 use crate::bg_thread::linear_to_dbfs;
-use crate::rt_thread::TWO_PI;
+
 pub const FFT_SIZE: usize = 16384 * 8;
 
 const SMOOTH_FFT_POINTS_PER_OCTAVE: f32 = 12.0;

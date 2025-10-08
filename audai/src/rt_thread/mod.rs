@@ -15,8 +15,6 @@ use crate::AudaiParams;
 use crate::bg_thread::{AudioToBg, BGProcessor};
 use crate::ui_thread::UiCmd;
 
-pub(crate) const TWO_PI: f32 = f32::consts::PI * 2.0;
-
 const MAX_AUDIO: usize = 7068;
 const MAX_AUX: usize = 2;
 

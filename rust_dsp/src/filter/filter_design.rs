@@ -4,6 +4,8 @@ use rand::Rng;
 use rand_distr::Normal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::TWO_PI;
 /// Maximum frequency a bell filter should have as its Fc
 pub const FC_MAX: u32 = 20000;
 /// Minimum frequency a bell filter should have as its Fc
@@ -24,7 +26,6 @@ const STDEV_FC: f32 = 0.5 * 0.5;
 const STDEV_GAIN: f32 = 2.0 * 0.5;
 
 const STDEV_Q: f32 = 0.5 * 0.5;
-use crate::TWO_PI;
 
 /// Contains all design characteristics for a filter, along with the coefficients for a bi quad.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

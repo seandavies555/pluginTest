@@ -40,6 +40,7 @@ impl FilterWithTaps {
 
     /// Suppply a sample to the filter on a given channel, will return the output value of the
     /// filter.
+    // TODO performance optimise this as its insanely slow.
     pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
         let taps = if let Some(taps) = self.channel_taps.get_mut(channel) {
             taps

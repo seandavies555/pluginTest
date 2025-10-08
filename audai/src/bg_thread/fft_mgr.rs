@@ -133,3 +133,175 @@ impl FftMgr {
         results
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use circular_buffer::CircularBuffer;
+
+    use super::*;
+
+    #[test]
+    fn test_fft_with_known_sine_wave() {
+        // Test parameters
+        const SAMPLE_RATE: f32 = 48000.0;
+        const TEST_FREQUENCY: f32 = 1000.0; // 1 kHz sine wave
+        const AMPLITUDE: f32 = 0.5;
+
+        // Create FftMgr
+        let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
+
+        // Generate sine wave test signal
+        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
+        for i in 0..FFT_SIZE {
+            let phase = TWO_PI * TEST_FREQUENCY * (i as f32) / SAMPLE_RATE;
+            let sample = AMPLITUDE * phase.sin();
+            buffer.push_back(sample);
+        }
+
+        // Run FFT with smoothing
+        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+
+        // Validate results
+        assert!(!result.is_empty(), "FFT result should not be empty");
+
+        // Find the peak in the smoothed spectrum
+        let mut max_magnitude = f32::NEG_INFINITY;
+        let mut peak_freq = 0.0;
+        for freq_value in &result {
+            if freq_value.magnitude > max_magnitude {
+                max_magnitude = freq_value.magnitude;
+                peak_freq = freq_value.freq;
+            }
+        }
+
+        // Check that peak is within reasonable range of test frequency
+        let freq_tolerance = 50.0; // Allow 50 Hz tolerance due to smoothing/binning
+        assert!(
+            (peak_freq - TEST_FREQUENCY).abs() < freq_tolerance,
+            "Peak frequency {} Hz is not close to expected {} Hz (diff: {} Hz)",
+            peak_freq,
+            TEST_FREQUENCY,
+            (peak_freq - TEST_FREQUENCY).abs()
+        );
+
+        // Check that magnitude is reasonable
+        // Note: Hann window has coherent gain of ~0.5 (-6dB), plus normalization and smoothing
+        // So we expect the peak to be significantly lower than 0 dB
+        assert!(
+            max_magnitude > -120.0 && max_magnitude < 0.0,
+            "Peak magnitude {} dB is outside expected range for amplitude {} sine wave",
+            max_magnitude,
+            AMPLITUDE
+        );
+        println!(
+            "expected peak_freq: {:.2} expected max_mag {:.2}",
+            TEST_FREQUENCY,
+            linear_to_dbfs(AMPLITUDE)
+        );
+        println!("peak_freq: {:.2} max_mag {:.2}", peak_freq, max_magnitude);
+
+        // Verify all frequencies are in expected range
+        for freq_value in &result {
+            assert!(
+                freq_value.freq >= FC_MIN as f32 && freq_value.freq <= FC_MAX as f32,
+                "Frequency {} is outside expected range [{}, {}]",
+                freq_value.freq,
+                FC_MIN,
+                FC_MAX
+            );
+        }
+    }
+
+    #[test]
+    fn test_fft_with_low_frequency() {
+        // Test with low frequency sine wave (60 Hz)
+        const SAMPLE_RATE: f32 = 48000.0;
+        const TEST_FREQUENCY: f32 = 60.0; // 60 Hz sine wave
+        const AMPLITUDE: f32 = 0.5;
+
+        let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
+
+        // Generate low frequency sine wave
+        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
+        for i in 0..FFT_SIZE {
+            let phase = TWO_PI * TEST_FREQUENCY * (i as f32) / SAMPLE_RATE;
+            let sample = AMPLITUDE * phase.sin();
+            buffer.push_back(sample);
+        }
+
+        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+
+        assert!(!result.is_empty(), "FFT result should not be empty");
+
+        // Find the peak
+        let mut max_magnitude = f32::NEG_INFINITY;
+        let mut peak_freq = 0.0;
+        for freq_value in &result {
+            if freq_value.magnitude > max_magnitude {
+                max_magnitude = freq_value.magnitude;
+                peak_freq = freq_value.freq;
+            }
+        }
+
+        println!(
+            "expected peak_freq: {:.2} expected max_mag {:.2}",
+            TEST_FREQUENCY,
+            linear_to_dbfs(AMPLITUDE)
+        );
+        println!("peak_freq: {:.2} max_mag {:.2}", peak_freq, max_magnitude);
+
+        // Check that peak is near the test frequency
+        let freq_tolerance = 50.0;
+        assert!(
+            (peak_freq - TEST_FREQUENCY).abs() < freq_tolerance,
+            "Peak frequency {} Hz is not close to expected {} Hz",
+            peak_freq,
+            TEST_FREQUENCY
+        );
+
+        // Check magnitude is reasonable
+        assert!(
+            max_magnitude > -120.0 && max_magnitude < 0.0,
+            "Peak magnitude {} dB is outside expected range",
+            max_magnitude
+        );
+    }
+
+    #[test]
+    fn test_fft_with_silence() {
+        // Test with silence (all zeros)
+        const SAMPLE_RATE: f32 = 48000.0;
+
+        let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
+
+        // Generate silence
+        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
+        for _ in 0..FFT_SIZE {
+            buffer.push_back(0.0);
+        }
+
+        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+
+        let mut max_magnitude = f32::NEG_INFINITY;
+
+        for freq_value in &result {
+            if freq_value.magnitude > max_magnitude {
+                max_magnitude = freq_value.magnitude;
+            }
+        }
+
+        println!("max_mag {:.2}", max_magnitude);
+
+        assert!(!result.is_empty(), "FFT result should not be empty");
+
+        // All magnitudes should be very low (near -144 dB minimum)
+        for freq_value in &result {
+            assert!(
+                freq_value.magnitude < -100.0,
+                "Silence should produce very low magnitudes, got {} dB at {} Hz",
+                freq_value.magnitude,
+                freq_value.freq
+            );
+        }
+    }
+}

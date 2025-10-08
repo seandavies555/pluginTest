@@ -9,9 +9,13 @@ here=$(cd "$(dirname "$BASH_SOURCE")"; cd -P "$(dirname "$(readlink "$BASH_SOURC
 
 cargo build -p convergence_test --profile release-symbols
 
-rm $here/../perf.data
+FILE="$here/../perf.data"
 
-perf record $here/../target/release-symbols/convergence_test --sim-time 60 --fixed-filters --fixed-seed
+if [ -f "$FILE" ]; then
+  rm "$FILE"
+fi
+
+perf record  $here/../target/release-symbols/convergence_test --sim-time 60 --fixed-filters --fixed-seed
 
 sleep 2
 

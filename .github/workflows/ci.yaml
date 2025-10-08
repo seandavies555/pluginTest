@@ -38,7 +38,7 @@ jobs:
           version: 1.0
 
       - name: Install Cargo Deps
-        run: ./scripts/install-cargo-deps.sh
+        run: ./scripts/cargo-deps.sh
 
       - name: Make Windows VST3 (has to go first to build the UI)
         run: ./scripts/build-windows.sh

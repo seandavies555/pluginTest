@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use audai::AudaiParams;
 use audai::bg_thread::chain::FilterChain;
-use audai::bg_thread::filter_zone::is_filter_allowed;
+use audai::bg_thread::filter_mgr::is_filter_allowed;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;

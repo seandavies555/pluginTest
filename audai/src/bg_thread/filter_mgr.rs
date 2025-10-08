@@ -19,7 +19,7 @@ use crate::ui_thread::UiCmd;
 
 /// Configuration settings for the genetic algorithm filter zone
 #[derive(Debug, Clone, Copy)]
-pub struct FilterZoneSettings {
+pub struct FilterMgrSettings {
     pub chains_per_generation: usize,
     pub filters_per_chain: usize,
     pub scores_needed: usize,
@@ -29,7 +29,7 @@ pub struct FilterZoneSettings {
     pub max_attempts: usize,
 }
 
-impl Default for FilterZoneSettings {
+impl Default for FilterMgrSettings {
     fn default() -> Self {
         Self {
             chains_per_generation: 20,
@@ -43,7 +43,7 @@ impl Default for FilterZoneSettings {
     }
 }
 
-pub struct FilterZone {
+pub struct FilterMgr {
     chain_pool: IndexMap<Uuid, FilterChain>,
     current_population_scores: HashMap<Uuid, Vec<(f32, Vec<FreqValue>)>>,
     pub fs: f32,
@@ -51,10 +51,10 @@ pub struct FilterZone {
     audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
     ui_tx: mpsc::Sender<UiCmd>,
     time_at_gen: Instant,
-    settings: FilterZoneSettings,
+    settings: FilterMgrSettings,
 }
 
-impl From<&Arc<AudaiParams>> for FilterZoneSettings {
+impl From<&Arc<AudaiParams>> for FilterMgrSettings {
     fn from(value: &Arc<AudaiParams>) -> Self {
         Self {
             chains_per_generation: value.chains_per_generation.value() as usize,
@@ -68,14 +68,14 @@ impl From<&Arc<AudaiParams>> for FilterZoneSettings {
     }
 }
 
-impl FilterZone {
+impl FilterMgr {
     pub fn new(
         fs: f32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
-        settings: FilterZoneSettings,
+        settings: FilterMgrSettings,
     ) -> Self {
-        let mut zone = Self {
+        let mut mgr = Self {
             chain_pool: Default::default(),
             current_chain: None,
             current_population_scores: Default::default(),
@@ -86,16 +86,16 @@ impl FilterZone {
             settings,
         };
 
-        zone.populate_reset_filters();
+        mgr.generate_initial_filters();
 
-        let (_, first_chain) = zone.chain_pool.get_index(0).unwrap();
+        let (_, first_chain) = mgr.chain_pool.get_index(0).unwrap();
 
-        zone.set_new_chain(&first_chain.clone());
+        mgr.set_new_chain(&first_chain.clone());
 
-        zone
+        mgr
     }
 
-    pub(crate) fn populate_reset_filters(&mut self) {
+    pub(crate) fn generate_initial_filters(&mut self) {
         self.chain_pool = Default::default();
 
         self.current_population_scores = Default::default();

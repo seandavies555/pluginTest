@@ -14,7 +14,7 @@ const SMOOTH_FFT_POINTS_PER_OCTAVE: f32 = 12.0;
 
 const OCT_FRAC: f32 = 1.0 / SMOOTH_FFT_POINTS_PER_OCTAVE;
 
-pub struct FftZone {
+pub struct FftMgr {
     _planner: RealFftPlanner<f32>,
 
     planned_fft: Arc<dyn RealToComplex<f32>>,
@@ -27,7 +27,7 @@ pub struct FftZone {
     db_values: Vec<FreqValue>,
 }
 
-impl FftZone {
+impl FftMgr {
     pub fn new(fs: f32) -> Self {
         let mut planner = RealFftPlanner::<f32>::new();
 

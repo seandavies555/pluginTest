@@ -11,8 +11,8 @@ use rust_dsp::FreqValue;
 use uuid::Uuid;
 
 use crate::AudaiParams;
-use crate::bg_thread::fft_zone::{FFT_SIZE, FftZone};
-use crate::bg_thread::filter_zone::FilterZone;
+use crate::bg_thread::fft_mgr::{FFT_SIZE, FftMgr};
+use crate::bg_thread::filter_mgr::FilterMgr;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
 
@@ -24,8 +24,8 @@ pub const BUFFER_SIZE: usize = RECORDING_LENGTH * 96000;
 pub const RATIO_FOR_OVERLAP: f32 = 1.25;
 
 pub mod chain;
-mod fft_zone;
-pub mod filter_zone;
+mod fft_mgr;
+pub mod filter_mgr;
 
 pub struct BGProcessor {
     /// Contains the audio from the microphones.
@@ -38,7 +38,7 @@ pub struct BGProcessor {
 
     samples_since_calc: usize,
 
-    filter_zone: FilterZone,
+    filter_zone: FilterMgr,
 
     ui_tx: mpsc::Sender<UiCmd>,
 
@@ -46,7 +46,7 @@ pub struct BGProcessor {
 
     params: Arc<AudaiParams>,
 
-    fft_zone: FftZone,
+    fft_zone: FftMgr,
 
     settings_changed: Arc<AtomicBool>,
 }
@@ -83,7 +83,7 @@ impl BGProcessor {
         ref_audio_mono_buffer.fill(0.0);
 
         let filter_zone =
-            FilterZone::new(fs, audio_processor_tx.clone(), ui_tx.clone(), (&params).into());
+            FilterMgr::new(fs, audio_processor_tx.clone(), ui_tx.clone(), (&params).into());
 
         Self {
             aux_circular_buffers,
@@ -95,7 +95,7 @@ impl BGProcessor {
             samples_since_calc: 0,
             filter_zone,
             params,
-            fft_zone: FftZone::new(fs),
+            fft_zone: FftMgr::new(fs),
         }
     }
 
@@ -118,7 +118,7 @@ impl BGProcessor {
     fn initialise_settings(&mut self) {
         self.settings_changed.store(false, std::sync::atomic::Ordering::SeqCst);
 
-        self.filter_zone = FilterZone::new(
+        self.filter_zone = FilterMgr::new(
             self.filter_zone.fs,
             self.audio_processor_tx.clone(),
             self.ui_tx.clone(),
@@ -178,7 +178,7 @@ impl BGProcessor {
             return;
         }
 
-        let (score, chain_id, diff_spectrum) = self.compare_aux_with_audio(chain_id);
+        let (score, chain_id, diff_spectrum) = self.generate_score(chain_id);
 
         match self.filter_zone.supply_filter_score(score, chain_id, diff_spectrum) {
             Ok(Some(new_chain)) => {
@@ -193,7 +193,7 @@ impl BGProcessor {
         }
     }
 
-    pub fn compare_aux_with_audio(&mut self, chain_id: Uuid) -> (f32, Uuid, Vec<FreqValue>) {
+    pub fn generate_score(&mut self, chain_id: Uuid) -> (f32, Uuid, Vec<FreqValue>) {
         // Get the spectrums for each aux channel.
         let mut aux_spectrums: Vec<Vec<FreqValue>> = self
             .aux_circular_buffers

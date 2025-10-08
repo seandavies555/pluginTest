@@ -40,7 +40,10 @@ impl FilterWithTaps {
 
     /// Suppply a sample to the filter on a given channel, will return the output value of the
     /// filter.
-    // TODO performance optimise this as its insanely slow.
+    // TODO: Performance optimizations:
+    // 1. Add supply_sample_channel0() fast path with unsafe get_unchecked_mut(0) for single-channel
+    //    use
+    // 2. Consider processing blocks of samples for better cache locality and SIMD opportunities
     pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
         let taps = if let Some(taps) = self.channel_taps.get_mut(channel) {
             taps
@@ -74,6 +77,9 @@ impl FilterWithTaps {
     }
 }
 
+// TODO: Performance optimization - copy filter coefficients (b0, b1, b2, a1, a2) directly into
+// FilterTaps to eliminate pointer chasing through FilterDesign reference on every sample.
+// Update coefficients when filter design changes rather than dereferencing on every sample.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct FilterTaps {
     x1: f32,
@@ -93,6 +99,7 @@ impl FilterTaps {
         Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
     }
 
+    #[inline(always)]
     pub fn supply_sample_with_design(&mut self, sample: f32, design: &FilterDesign) -> f32 {
         let y0 = design.b0 * sample + design.b1 * self.x1 + design.b2 * self.x2
             - design.a1 * self.y1

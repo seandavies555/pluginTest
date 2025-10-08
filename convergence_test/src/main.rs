@@ -418,6 +418,8 @@ fn generate_and_process_audio(
     }
 
     // Generate aux audio by processing main audio through target filters + bg filters
+    // TODO: Performance - restructure to process entire blocks at once (process_block API) instead
+    // of sample-by-sample for better cache locality and potential SIMD vectorization
     for aux_idx in 0..args.num_aux_channels {
         for sample_idx in 0..args.block_size {
             // Start with mono mix of main audio
@@ -426,6 +428,8 @@ fn generate_and_process_audio(
 
             let mut processed_sample = mono_sample;
 
+            // TODO: Performance - use supply_sample_channel0() once implemented for ~20% speedup
+            // by eliminating bounds checking (supply_sample with channel=0 does unnecessary get_mut check)
             // Apply target filters
             for filter in &mut target_filters[aux_idx] {
                 processed_sample = filter.supply_sample(processed_sample, 0);

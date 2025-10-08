@@ -288,7 +288,7 @@ fn get_avg(thing: &[FreqValue]) -> f32 {
 
 fn linear_to_dbfs(value: f32) -> f32 {
     const MIN_DB: f32 = -144.0;
-    // todo this seems also very slow
+    // todo this seems also very slow, explicit vector?
     let no = 20.0 * f32::log10(value);
 
     if !no.is_normal() {

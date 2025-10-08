@@ -85,7 +85,7 @@ impl FftMgr {
         }
     }
 
-    // todo performance optimise this
+    // todo performance optimise this, maybe we precalculate the freqs.
     fn convert_to_freqvalue(&mut self) {
         let freq_increment = (self.fs / 2.0) / (self.spectrum.len() - 1) as f32;
 

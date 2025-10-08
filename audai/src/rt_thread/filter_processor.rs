@@ -48,9 +48,7 @@ impl FilterProcessor {
         };
 
         for (channel_no, channel) in audio.as_slice().iter_mut().enumerate() {
-            for sample in channel.iter_mut() {
-                *sample = self.channel_taps[channel_no].process_sample(*sample, &chain.filters);
-            }
+            self.channel_taps[channel_no].process_samples(channel, &chain.filters);
         }
     }
 

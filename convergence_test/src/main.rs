@@ -413,24 +413,15 @@ fn generate_and_process_audio(
     // Generate white noise for reference audio directly into buffer
     create_input_audio(rng, args, &mut input_buffer);
 
-    // Generate aux audio by processing main audio through target filters + bg filters
-    // TODO: Performance - restructure to process entire blocks at once (process_block API) instead
-    // of sample-by-sample for better cache locality and potential SIMD vectorization
     for aux_idx in 0..args.num_aux_channels {
-        for sample_idx in 0..args.block_size {
-            let aux_sample = &mut input_buffer.aux_inputs[aux_idx][sample_idx];
+        let aux_samples = &mut input_buffer.aux_inputs[aux_idx];
+        for filter in &mut target_filters[aux_idx] {
+            filter.supply_samples(aux_samples, 0);
+        }
 
-            // TODO: Performance - use supply_sample_channel0() once implemented for ~20% speedup
-            // by eliminating bounds checking (supply_sample with channel=0 does unnecessary get_mut
-            // check) Apply target filters
-            for filter in &mut target_filters[aux_idx] {
-                *aux_sample = filter.supply_sample(*aux_sample, 0);
-            }
-
-            // Apply BG filters (if any)
-            for filter in &mut bg_filters[aux_idx] {
-                *aux_sample = filter.supply_sample(*aux_sample, 0);
-            }
+        // Apply BG filters (if any)
+        for filter in &mut bg_filters[aux_idx] {
+            filter.supply_samples(aux_samples, 0);
         }
     }
 

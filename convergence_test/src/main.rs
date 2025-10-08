@@ -411,36 +411,26 @@ fn generate_and_process_audio(
     mut input_buffer: triple_buffer::InputPublishGuard<AudioToBg>,
 ) {
     // Generate white noise for reference audio directly into buffer
-    for ch in 0..args.num_main_channels {
-        for sample_idx in 0..args.block_size {
-            input_buffer.audio[ch][sample_idx] = rng.random_range(-1.0..1.0);
-        }
-    }
+    create_input_audio(rng, args, &mut input_buffer);
 
     // Generate aux audio by processing main audio through target filters + bg filters
     // TODO: Performance - restructure to process entire blocks at once (process_block API) instead
     // of sample-by-sample for better cache locality and potential SIMD vectorization
     for aux_idx in 0..args.num_aux_channels {
         for sample_idx in 0..args.block_size {
-            // Start with mono mix of main audio
-            let mono_sample: f32 = input_buffer.audio.iter().map(|ch| ch[sample_idx]).sum::<f32>()
-                / input_buffer.audio.len() as f32;
-
-            let mut processed_sample = mono_sample;
+            let aux_sample = &mut input_buffer.aux_inputs[aux_idx][sample_idx];
 
             // TODO: Performance - use supply_sample_channel0() once implemented for ~20% speedup
-            // by eliminating bounds checking (supply_sample with channel=0 does unnecessary get_mut check)
-            // Apply target filters
+            // by eliminating bounds checking (supply_sample with channel=0 does unnecessary get_mut
+            // check) Apply target filters
             for filter in &mut target_filters[aux_idx] {
-                processed_sample = filter.supply_sample(processed_sample, 0);
+                *aux_sample = filter.supply_sample(*aux_sample, 0);
             }
 
             // Apply BG filters (if any)
             for filter in &mut bg_filters[aux_idx] {
-                processed_sample = filter.supply_sample(processed_sample, 0);
+                *aux_sample = filter.supply_sample(*aux_sample, 0);
             }
-
-            input_buffer.aux_inputs[aux_idx][sample_idx] = processed_sample;
         }
     }
 
@@ -449,6 +439,26 @@ fn generate_and_process_audio(
     input_buffer.aux_samples = args.block_size;
     input_buffer.chain_id = current_chain_id;
     input_buffer.counter = iteration;
+}
+
+// Generate white noise for reference audio directly into buffer
+fn create_input_audio(
+    rng: &mut impl Rng,
+    args: &Args,
+    input_buffer: &mut triple_buffer::InputPublishGuard<AudioToBg>,
+) {
+    for ch in 0..args.num_main_channels {
+        for sample_idx in 0..args.block_size {
+            input_buffer.audio[ch][sample_idx] = rng.random_range(-1.0..1.0);
+        }
+    }
+    for sample_idx in 0..args.block_size {
+        let mono_sample: f32 = input_buffer.audio.iter().map(|ch| ch[sample_idx]).sum::<f32>()
+            / input_buffer.audio.len() as f32;
+        for aux_idx in 0..args.num_aux_channels {
+            input_buffer.aux_inputs[aux_idx][sample_idx] = mono_sample;
+        }
+    }
 }
 
 /// Update progress tracking and print when a minute has elapsed

@@ -45,18 +45,18 @@ impl FilterWithTaps {
     //    use
     // 2. Consider processing blocks of samples for better cache locality and SIMD opportunities
     pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
-        let taps = if let Some(taps) = self.channel_taps.get_mut(channel) {
-            taps
-        } else {
-            let no_we_have = self.channel_taps.len();
-            let no_we_need = channel + 1 - no_we_have;
-            for _ in 0..no_we_need {
-                self.channel_taps.push(FilterTaps::new());
-            }
-            self.channel_taps.get_mut(channel).unwrap()
-        };
+        // let taps = if let Some(taps) = self.channel_taps.get_mut(channel) {
+        //     taps
+        // } else {
+        //     let no_we_have = self.channel_taps.len();
+        //     let no_we_need = channel + 1 - no_we_have;
+        //     for _ in 0..no_we_need {
+        //         self.channel_taps.push(FilterTaps::new());
+        //     }
+        //     self.channel_taps.get_mut(channel).unwrap()
+        // };
 
-        taps.supply_sample_with_design(sample, &self.design)
+        self.channel_taps[channel].supply_sample_with_design(sample, &self.design)
     }
 
     pub fn design(&self) -> &FilterDesign {
@@ -99,7 +99,6 @@ impl FilterTaps {
         Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
     }
 
-    #[inline(always)]
     pub fn supply_sample_with_design(&mut self, sample: f32, design: &FilterDesign) -> f32 {
         let y0 = design.b0 * sample + design.b1 * self.x1 + design.b2 * self.x2
             - design.a1 * self.y1

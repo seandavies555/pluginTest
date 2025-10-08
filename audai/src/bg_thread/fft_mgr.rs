@@ -3,18 +3,18 @@ use std::sync::Arc;
 use nih_plug::nih_log;
 use realfft::num_complex::{Complex32, ComplexFloat};
 use realfft::{RealFftPlanner, RealToComplex};
-use rust_dsp::FreqValue;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
+use rust_dsp::{FreqValue, TWO_PI};
 
 use crate::bg_thread::linear_to_dbfs;
-use crate::rt_thread::TWO_PI;
+
 pub const FFT_SIZE: usize = 16384 * 8;
 
 const SMOOTH_FFT_POINTS_PER_OCTAVE: f32 = 12.0;
 
 const OCT_FRAC: f32 = 1.0 / SMOOTH_FFT_POINTS_PER_OCTAVE;
 
-pub struct FftZone {
+pub struct FftMgr {
     _planner: RealFftPlanner<f32>,
 
     planned_fft: Arc<dyn RealToComplex<f32>>,
@@ -23,11 +23,13 @@ pub struct FftZone {
 
     spectrum: Vec<Complex32>,
     scratch_vec: Vec<Complex32>,
+
+    precompute_window: Vec<f32>,
     fs: f32,
     db_values: Vec<FreqValue>,
 }
 
-impl FftZone {
+impl FftMgr {
     pub fn new(fs: f32) -> Self {
         let mut planner = RealFftPlanner::<f32>::new();
 
@@ -39,6 +41,13 @@ impl FftZone {
         for _ in 0..spectrum.len() {
             db_values.push(FreqValue { freq: 0.0, magnitude: 0.0 });
         }
+
+        let mut precompute_window = Vec::new();
+
+        for i in 0..FFT_SIZE {
+            let thing = 0.5 * (1.0 - f32::cos(TWO_PI * i as f32 / FFT_SIZE as f32));
+            precompute_window.push(thing);
+        }
         Self {
             _planner: planner,
             planned_fft,
@@ -47,6 +56,7 @@ impl FftZone {
             scratch_vec,
             fs,
             db_values,
+            precompute_window,
         }
     }
 
@@ -70,15 +80,12 @@ impl FftZone {
     }
 
     fn apply_window(&mut self, values: circular_buffer::Iter<f32>) {
-        let length = values.len();
-
         for (i, value) in values.enumerate() {
-            let thing = 0.5 * (1.0 - f32::cos(TWO_PI * i as f32 / length as f32));
-
-            self.windowed_values[i] = value * thing;
+            self.windowed_values[i] = value * self.precompute_window[i];
         }
     }
 
+    // todo performance optimise this
     fn convert_to_freqvalue(&mut self) {
         let freq_increment = (self.fs / 2.0) / (self.spectrum.len() - 1) as f32;
 

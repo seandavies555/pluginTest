@@ -1,10 +1,25 @@
 use super::*;
-use crate::generate_sine_wave;
+use crate::TWO_PI;
+
 const CHANNELS: usize = 1;
 const CHANNEL: usize = 0;
 
 fn get_db_from_ratio(ratio: f32) -> f32 {
     20.0 * f32::log10(ratio)
+}
+
+fn generate_sine_wave(length_ms: usize, freq: f32, sample_rate: u32) -> Vec<f32> {
+    let mut results = Vec::new();
+
+    let length_samples: usize = sample_rate as usize * length_ms / 1000;
+
+    for i in 0..=length_samples {
+        let time = i as f32 / sample_rate as f32;
+        let y = f32::sin(TWO_PI * freq * time);
+        results.push(y);
+    }
+
+    results
 }
 
 mod low_pass {
@@ -273,7 +288,7 @@ mod high_shelf {
 
 mod bell {
     use super::*;
-    use crate::generate_sine_wave;
+
     #[test]
     fn silence_stays_silence() {
         let sample_rate = 44100.0;

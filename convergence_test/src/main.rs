@@ -3,8 +3,6 @@ use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use audai::AudaiParams;
-use audai::bg_thread::chain::FilterChain;
-use audai::bg_thread::filter_zone::is_filter_allowed;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;
@@ -14,6 +12,7 @@ use nih_plug::prelude::{FloatRange, IntRange};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rust_dsp::filter::FilterWithTaps;
+use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
 use uuid::Uuid;
 
@@ -320,7 +319,7 @@ fn create_random_target_filters(sample_rate: f32, num_filters: usize) -> Vec<Fil
 
     while filters.len() < num_filters && attempts < max_attempts {
         let design = FilterDesign::new_random_positive(sample_rate);
-        if is_filter_allowed(&design, &filters) {
+        if design.is_allowed_in_set(&filters) {
             filters.push(design);
         }
         attempts += 1;

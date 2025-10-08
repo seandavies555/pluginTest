@@ -1,8 +1,7 @@
 use nih_plug::prelude::*;
 use rust_dsp::filter::FilterTaps;
+use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::filter_design::FilterDesign;
-
-use crate::bg_thread::chain::FilterChain;
 
 /// Manages filter chains and their state across audio channels
 pub(crate) struct FilterProcessor {

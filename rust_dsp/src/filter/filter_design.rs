@@ -4,6 +4,8 @@ use rand::Rng;
 use rand_distr::Normal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::TWO_PI;
 /// Maximum frequency a bell filter should have as its Fc
 pub const FC_MAX: u32 = 20000;
 /// Minimum frequency a bell filter should have as its Fc
@@ -24,7 +26,6 @@ const STDEV_FC: f32 = 0.5 * 0.5;
 const STDEV_GAIN: f32 = 2.0 * 0.5;
 
 const STDEV_Q: f32 = 0.5 * 0.5;
-use crate::TWO_PI;
 
 /// Contains all design characteristics for a filter, along with the coefficients for a bi quad.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -77,6 +78,18 @@ impl FilterDesign {
             f32::midpoint(-bw, f32::sqrt(f32::powf(bw, 2.0) + 4.0 * f32::powf(self.freq, 2.0)));
         let f2 = bw + f1;
         (f1, f2)
+    }
+
+    pub fn is_allowed_in_set(&self, existing_filters: &[FilterDesign]) -> bool {
+        let (f1, f2) = self.get_f1_f2();
+
+        for design in existing_filters {
+            let (f1_ex, f2_ex) = design.get_f1_f2();
+            if !(f2 < f1_ex || f1 > f2_ex) {
+                return false;
+            }
+        }
+        true
     }
 }
 

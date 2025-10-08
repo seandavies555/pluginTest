@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::FreqValue;
+use crate::filter::FilterTaps;
 use crate::filter::filter_design::FilterDesign;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -45,5 +46,25 @@ impl FilterChain {
             sum += value;
         }
         sum
+    }
+}
+
+/// A chain of filter taps for a single audio channel
+pub struct FilterChainTaps {
+    pub taps: Vec<FilterTaps>,
+}
+
+impl FilterChainTaps {
+    /// Create a new filter chain with the specified number of filters
+    pub fn new(num_filters: usize) -> Self {
+        // TODO: fix allocation
+        Self { taps: vec![FilterTaps::new(); num_filters] }
+    }
+
+    /// Process a sample through all filters in sequence
+    pub fn process_samples(&mut self, samples: &mut [f32], filter_designs: &[FilterDesign]) {
+        for (filter_taps, filter_design) in self.taps.iter_mut().zip(filter_designs.iter()) {
+            filter_taps.supply_samples_with_design(samples, filter_design);
+        }
     }
 }

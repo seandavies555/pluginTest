@@ -43,11 +43,9 @@ mod low_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -74,11 +72,9 @@ mod low_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -108,11 +104,9 @@ mod high_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -138,11 +132,9 @@ mod high_pass {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -171,11 +163,9 @@ mod low_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -204,11 +194,9 @@ mod low_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -239,11 +227,9 @@ mod high_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -272,11 +258,9 @@ mod high_shelf {
         );
 
         let inputs = generate_sine_wave(1000, sine_freq, sample_rate as u32);
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -309,11 +293,10 @@ mod bell {
         for _i in 0..1000 {
             silence.push(0.0);
         }
-        let mut results: Vec<f32> = Vec::new();
 
-        for value in &silence {
-            results.push(filter.supply_sample(*value, CHANNEL));
-        }
+        let mut results: Vec<f32> = silence.clone();
+
+        filter.supply_samples(&mut results, CHANNEL);
 
         assert_eq!(results, silence);
     }
@@ -336,11 +319,9 @@ mod bell {
             CHANNELS,
         );
 
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();
@@ -371,11 +352,9 @@ mod bell {
             CHANNELS,
         );
 
-        let mut outputs: Vec<f32> = Vec::new();
+        let mut outputs: Vec<f32> = inputs.clone();
 
-        for value in &inputs {
-            outputs.push(filter.supply_sample(*value, CHANNEL));
-        }
+        filter.supply_samples(&mut outputs, CHANNEL);
 
         let in_sum: f32 = inputs.iter().map(|v| v.abs()).sum();
         let out_sum: f32 = outputs.iter().map(|v| v.abs()).sum();

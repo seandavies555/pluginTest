@@ -1,7 +1,5 @@
 use nih_plug::prelude::*;
-use rust_dsp::filter::FilterTaps;
-use rust_dsp::filter::chain::FilterChain;
-use rust_dsp::filter::filter_design::FilterDesign;
+use rust_dsp::filter::chain::{FilterChain, FilterChainTaps};
 
 /// Manages filter chains and their state across audio channels
 pub(crate) struct FilterProcessor {
@@ -50,36 +48,12 @@ impl FilterProcessor {
         };
 
         for (channel_no, channel) in audio.as_slice().iter_mut().enumerate() {
-            for sample in channel.iter_mut() {
-                *sample = self.channel_taps[channel_no].process_sample(*sample, &chain.filters);
-            }
+            self.channel_taps[channel_no].process_samples(channel, &chain.filters);
         }
     }
 
     /// Get the ID of the current chain, if one exists
     pub fn chain_id(&self) -> Option<uuid::Uuid> {
         self.current_chain.as_ref().map(|c| c.id)
-    }
-}
-
-/// A chain of filter taps for a single audio channel
-pub(crate) struct FilterChainTaps {
-    taps: Vec<FilterTaps>,
-}
-
-impl FilterChainTaps {
-    /// Create a new filter chain with the specified number of filters
-    pub fn new(num_filters: usize) -> Self {
-        // TODO: fix allocation
-        Self { taps: vec![FilterTaps::new(); num_filters] }
-    }
-
-    /// Process a sample through all filters in sequence
-    pub fn process_sample(&mut self, sample: f32, filter_designs: &[FilterDesign]) -> f32 {
-        let mut sample = sample;
-        for (filter_taps, filter_design) in self.taps.iter_mut().zip(filter_designs.iter()) {
-            sample = filter_taps.supply_sample_with_design(sample, filter_design);
-        }
-        sample
     }
 }

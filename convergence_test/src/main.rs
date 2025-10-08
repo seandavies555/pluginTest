@@ -411,32 +411,17 @@ fn generate_and_process_audio(
     mut input_buffer: triple_buffer::InputPublishGuard<AudioToBg>,
 ) {
     // Generate white noise for reference audio directly into buffer
-    for ch in 0..args.num_main_channels {
-        for sample_idx in 0..args.block_size {
-            input_buffer.audio[ch][sample_idx] = rng.random_range(-1.0..1.0);
-        }
-    }
+    create_input_audio(rng, args, &mut input_buffer);
 
-    // Generate aux audio by processing main audio through target filters + bg filters
     for aux_idx in 0..args.num_aux_channels {
-        for sample_idx in 0..args.block_size {
-            // Start with mono mix of main audio
-            let mono_sample: f32 = input_buffer.audio.iter().map(|ch| ch[sample_idx]).sum::<f32>()
-                / input_buffer.audio.len() as f32;
+        let aux_samples = &mut input_buffer.aux_inputs[aux_idx];
+        for filter in &mut target_filters[aux_idx] {
+            filter.supply_samples(aux_samples, 0);
+        }
 
-            let mut processed_sample = mono_sample;
-
-            // Apply target filters
-            for filter in &mut target_filters[aux_idx] {
-                processed_sample = filter.supply_sample(processed_sample, 0);
-            }
-
-            // Apply BG filters (if any)
-            for filter in &mut bg_filters[aux_idx] {
-                processed_sample = filter.supply_sample(processed_sample, 0);
-            }
-
-            input_buffer.aux_inputs[aux_idx][sample_idx] = processed_sample;
+        // Apply BG filters (if any)
+        for filter in &mut bg_filters[aux_idx] {
+            filter.supply_samples(aux_samples, 0);
         }
     }
 
@@ -445,6 +430,26 @@ fn generate_and_process_audio(
     input_buffer.aux_samples = args.block_size;
     input_buffer.chain_id = current_chain_id;
     input_buffer.counter = iteration;
+}
+
+// Generate white noise for reference audio directly into buffer
+fn create_input_audio(
+    rng: &mut impl Rng,
+    args: &Args,
+    input_buffer: &mut triple_buffer::InputPublishGuard<AudioToBg>,
+) {
+    for ch in 0..args.num_main_channels {
+        for sample_idx in 0..args.block_size {
+            input_buffer.audio[ch][sample_idx] = rng.random_range(-1.0..1.0);
+        }
+    }
+    for sample_idx in 0..args.block_size {
+        let mono_sample: f32 = input_buffer.audio.iter().map(|ch| ch[sample_idx]).sum::<f32>()
+            / input_buffer.audio.len() as f32;
+        for aux_idx in 0..args.num_aux_channels {
+            input_buffer.aux_inputs[aux_idx][sample_idx] = mono_sample;
+        }
+    }
 }
 
 /// Update progress tracking and print when a minute has elapsed
@@ -473,18 +478,6 @@ fn display_and_verify_results(
 ) -> i32 {
     let total_test_duration = state.test_start_time.elapsed();
 
-    println!("\n=== Test Results ===\n");
-    println!("Total generations completed: {}", state.best_scores.len());
-    println!(
-        "Total simulation time: {:.2}s ({:.2} minutes)",
-        total_test_duration.as_secs_f64(),
-        total_test_duration.as_secs_f64() / 60.0
-    );
-    println!(
-        "Simulation speed: {:.2}x realtime",
-        (args.sim_time * 60.0) as f64 / total_test_duration.as_secs_f64()
-    );
-
     // Display target filters
     println!("\n--- Target Filters (What the GA should converge to) ---");
     for (i, design) in target_filter_designs.iter().enumerate() {
@@ -495,6 +488,11 @@ fn display_and_verify_results(
             design.q,
             design.gain
         );
+    }
+
+    println!("\n--- Score Progression ---");
+    for (generation, score) in state.best_scores.iter().enumerate() {
+        println!("  Generation {}: {:.6}", generation + 1, score);
     }
 
     // Display best filters from each generation
@@ -517,10 +515,17 @@ fn display_and_verify_results(
         }
     }
 
-    println!("\n--- Score Progression ---");
-    for (generation, score) in state.best_scores.iter().enumerate() {
-        println!("  Generation {}: {:.6}", generation + 1, score);
-    }
+    println!("\n=== Test Results ===\n");
+    println!("Total generations completed: {}", state.best_scores.len());
+    println!(
+        "Total simulation time: {:.2}s ({:.2} minutes)",
+        total_test_duration.as_secs_f64(),
+        total_test_duration.as_secs_f64() / 60.0
+    );
+    println!(
+        "Simulation speed: {:.2}x realtime",
+        (args.sim_time * 60.0) as f64 / total_test_duration.as_secs_f64()
+    );
 
     // Verify that scores are generally decreasing
     if state.best_scores.len() >= 2 {

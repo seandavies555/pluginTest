@@ -38,22 +38,10 @@ impl FilterWithTaps {
         Self { design: filter_design, channel_taps }
     }
 
-    /// Suppply a sample to the filter on a given channel, will return the output value of the
+    /// Supply a sample to the filter on a given channel, will return the output value of the
     /// filter.
-    // TODO performance optimise this as its insanely slow.
-    pub fn supply_sample(&mut self, sample: f32, channel: usize) -> f32 {
-        let taps = if let Some(taps) = self.channel_taps.get_mut(channel) {
-            taps
-        } else {
-            let no_we_have = self.channel_taps.len();
-            let no_we_need = channel + 1 - no_we_have;
-            for _ in 0..no_we_need {
-                self.channel_taps.push(FilterTaps::new());
-            }
-            self.channel_taps.get_mut(channel).unwrap()
-        };
-
-        taps.supply_sample_with_design(sample, &self.design)
+    pub fn supply_samples(&mut self, samples: &mut [f32], channel: usize) {
+        self.channel_taps[channel].supply_samples_with_design(samples, &self.design);
     }
 
     pub fn design(&self) -> &FilterDesign {
@@ -74,6 +62,9 @@ impl FilterWithTaps {
     }
 }
 
+// TODO: Performance optimization - copy filter coefficients (b0, b1, b2, a1, a2) directly into
+// FilterTaps to eliminate pointer chasing through FilterDesign reference on every sample.
+// Update coefficients when filter design changes rather than dereferencing on every sample.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct FilterTaps {
     x1: f32,
@@ -93,7 +84,7 @@ impl FilterTaps {
         Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
     }
 
-    pub fn supply_sample_with_design(&mut self, sample: f32, design: &FilterDesign) -> f32 {
+    fn supply_sample_with_design(&mut self, sample: f32, design: &FilterDesign) -> f32 {
         let y0 = design.b0 * sample + design.b1 * self.x1 + design.b2 * self.x2
             - design.a1 * self.y1
             - design.a2 * self.y2;
@@ -103,5 +94,10 @@ impl FilterTaps {
         self.y2 = self.y1;
         self.y1 = y0;
         y0
+    }
+    pub fn supply_samples_with_design(&mut self, samples: &mut [f32], design: &FilterDesign) {
+        for sample in samples {
+            *sample = self.supply_sample_with_design(*sample, design);
+        }
     }
 }

@@ -78,6 +78,18 @@ impl FilterDesign {
         let f2 = bw + f1;
         (f1, f2)
     }
+
+    pub fn is_allowed_in_set(&self, existing_filters: &[FilterDesign]) -> bool {
+        let (f1, f2) = self.get_f1_f2();
+
+        for design in existing_filters {
+            let (f1_ex, f2_ex) = design.get_f1_f2();
+            if !(f2 < f1_ex || f1 > f2_ex) {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 impl FilterDesign {

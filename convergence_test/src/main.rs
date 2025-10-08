@@ -4,7 +4,6 @@ use std::time::Instant;
 
 use audai::AudaiParams;
 use audai::bg_thread::chain::FilterChain;
-use audai::bg_thread::filter_mgr::is_filter_allowed;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;
@@ -320,7 +319,7 @@ fn create_random_target_filters(sample_rate: f32, num_filters: usize) -> Vec<Fil
 
     while filters.len() < num_filters && attempts < max_attempts {
         let design = FilterDesign::new_random_positive(sample_rate);
-        if is_filter_allowed(&design, &filters) {
+        if design.is_allowed_in_set(&filters) {
             filters.push(design);
         }
         attempts += 1;

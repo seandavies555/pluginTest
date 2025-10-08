@@ -104,7 +104,7 @@ impl FilterMgr {
             let mut chain_filters = Vec::new();
             while chain_filters.len() < self.settings.filters_per_chain {
                 let design = FilterDesign::new_random(self.fs);
-                if is_filter_allowed(&design, &chain_filters) {
+                if design.is_allowed_in_set(&chain_filters) {
                     chain_filters.push(design);
                 }
             }
@@ -267,7 +267,7 @@ impl FilterMgr {
                 && attempts < self.settings.max_attempts
             {
                 if let Some(filter_design) = filter_pool.choose(&mut rng)
-                    && is_filter_allowed(filter_design, &new_filters)
+                    && filter_design.is_allowed_in_set(&new_filters)
                 {
                     new_filters.push(*filter_design);
                 }
@@ -301,7 +301,7 @@ impl FilterMgr {
                 && attempts < self.settings.max_attempts
             {
                 let mutated_filter = chain.filters[mutated_filters.len()].create_mutation();
-                if is_filter_allowed(&mutated_filter, &mutated_filters) {
+                if mutated_filter.is_allowed_in_set(&mutated_filters) {
                     mutated_filters.push(mutated_filter);
                 }
                 attempts += 1;
@@ -386,16 +386,4 @@ impl Display for FilterZoneError {
             }
         }
     }
-}
-
-pub fn is_filter_allowed(new_design: &FilterDesign, existing_filter: &[FilterDesign]) -> bool {
-    let (f1, f2) = new_design.get_f1_f2();
-
-    for design in existing_filter {
-        let (f1_ex, f2_ex) = design.get_f1_f2();
-        if !(f2 < f1_ex || f1 > f2_ex) {
-            return false;
-        }
-    }
-    true
 }

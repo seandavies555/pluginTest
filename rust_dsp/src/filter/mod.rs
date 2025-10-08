@@ -1,5 +1,6 @@
 use filter_design::{FilterDesign, FilterType};
 use serde::{Deserialize, Serialize};
+pub mod chain;
 pub mod filter_design;
 #[cfg(test)]
 mod tests;

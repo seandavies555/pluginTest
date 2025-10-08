@@ -23,7 +23,6 @@ pub const BUFFER_SIZE: usize = RECORDING_LENGTH * 96000;
 
 pub const RATIO_FOR_OVERLAP: f32 = 1.25;
 
-pub mod chain;
 mod fft_mgr;
 pub mod filter_mgr;
 

@@ -3,7 +3,6 @@ use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use audai::AudaiParams;
-use audai::bg_thread::chain::FilterChain;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
 use audai::ui_thread::UiCmd;
@@ -13,6 +12,7 @@ use nih_plug::prelude::{FloatRange, IntRange};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rust_dsp::filter::FilterWithTaps;
+use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
 use uuid::Uuid;
 

@@ -1,7 +1,8 @@
-use rust_dsp::FreqValue;
-use rust_dsp::filter::filter_design::FilterDesign;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::FreqValue;
+use crate::filter::filter_design::FilterDesign;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct FilterChain {

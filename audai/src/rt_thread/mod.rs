@@ -8,10 +8,10 @@ use std::time::Instant;
 
 use filter_processor::FilterProcessor;
 use nih_plug::prelude::*;
+use rust_dsp::filter::chain::FilterChain;
 use triple_buffer::triple_buffer;
 
 use crate::AudaiParams;
-use crate::bg_thread::chain::FilterChain;
 use crate::bg_thread::{AudioToBg, BGProcessor};
 use crate::ui_thread::UiCmd;
 

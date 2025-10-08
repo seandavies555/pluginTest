@@ -12,7 +12,7 @@ pub mod bg_thread;
 pub mod rt_thread;
 pub mod ui_thread;
 
-use ui_thread::{Data, UiCmd};
+use ui_thread::UiCmd;
 
 #[derive(Params)]
 pub struct AudaiParams {
@@ -111,8 +111,6 @@ pub struct Audai {
 
     audio_processor: Option<RTProcessor>,
 
-    diff: Arc<AtomicF32>,
-
     ui_rx: Arc<Mutex<Option<mpsc::Receiver<UiCmd>>>>,
 
     settings_changed: Arc<AtomicBool>,
@@ -126,7 +124,6 @@ impl Default for Audai {
             params: Arc::new(AudaiParams::new(&settings_changed)),
             audio_processor: None,
             ui_rx: Arc::new(Mutex::new(None)),
-            diff: Arc::new(AtomicF32::new(0.0)),
             settings_changed,
         }
     }
@@ -196,9 +193,7 @@ impl Plugin for Audai {
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        let data = Data { ui_receiver: self.ui_rx.clone(), diff: self.diff.clone() };
-
-        Some(ui_thread::create_editor(data, self.params.clone()))
+        Some(ui_thread::create_editor(self.ui_rx.clone(), self.params.clone()))
     }
 }
 

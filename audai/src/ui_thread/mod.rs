@@ -23,21 +23,16 @@ enum Action {
     SetPause { paused: bool },
 }
 
-#[derive(Clone)]
-pub(crate) struct Data {
-    pub(crate) ui_receiver: Arc<Mutex<Option<mpsc::Receiver<UiCmd>>>>,
-    pub(crate) diff: Arc<AtomicF32>,
-}
-
-#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone)]
 pub enum UiCmd {
-    NewStf { data: Vec<FreqValue> },
-    NewBestChain { chain: FilterChain, score: f32, diff: Vec<FreqValue> },
-    NewDiff { data: f32 },
+    Stf { data: Vec<FreqValue> },
+    BestChain { chain: FilterChain, score: f32, diff: Vec<FreqValue> },
 }
 
-pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<dyn Editor> {
+pub(crate) fn create_editor(
+    ui_receiver: Arc<Mutex<Option<mpsc::Receiver<UiCmd>>>>,
+    params: Arc<AudaiParams>,
+) -> Box<dyn Editor> {
     let editor = WebViewEditor::new(
         HTMLSource::String(include_str!("../gui.html")),
         (MIN_WIDTH, MIN_HEIGHT),
@@ -94,17 +89,16 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
             }
         }
 
-        if let Some(mut lock) = editor_data.ui_receiver.try_lock_for(Duration::from_millis(50))
+        if let Some(mut lock) = ui_receiver.try_lock_for(Duration::from_millis(50))
             && let Some(ref mut receiver) = *lock
         {
             let mut new_stf = None;
-            let mut new_diff = None;
             let mut new_best_chain = None;
             while let Ok(ui_cmd) = receiver.try_recv() {
                 match ui_cmd {
-                    UiCmd::NewStf { data } => new_stf = Some(data),
-                    UiCmd::NewDiff { data } => new_diff = Some(data),
-                    UiCmd::NewBestChain { chain, score, diff } => {
+                    UiCmd::Stf { data } => new_stf = Some(data),
+
+                    UiCmd::BestChain { chain, score, diff } => {
                         new_best_chain = Some((chain, score, diff));
                     }
                 }
@@ -151,10 +145,6 @@ pub(crate) fn create_editor(editor_data: Data, params: Arc<AudaiParams>) -> Box<
                     "score": score,
                     "filters": filter_details
                 }));
-            }
-
-            if let Some(data) = new_diff {
-                editor_data.diff.store(data, Ordering::Relaxed);
             }
         }
     });

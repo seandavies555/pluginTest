@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
 use rust_dsp::FreqValue;
-use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign, FilterType};
+use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
 use uuid::Uuid;
 
 use super::chain::FilterChain;
@@ -90,9 +90,7 @@ impl FilterZone {
 
         let (_, first_chain) = zone.chain_pool.get_index(0).unwrap();
 
-        if let Err(e) = zone.set_new_chain(&first_chain.clone()) {
-            nih_log!("failed to set new chain on startup {e}");
-        }
+        zone.set_new_chain(&first_chain.clone());
 
         zone
     }
@@ -101,16 +99,6 @@ impl FilterZone {
         self.chain_pool = Default::default();
 
         self.current_population_scores = Default::default();
-
-        let chain_filters = vec![
-            FilterDesign::new(1.0 / 0.4, 40.0, -5.0, self.fs, FilterType::Bell),
-            FilterDesign::new(1.0 / 0.4, 160.0, -5.0, self.fs, FilterType::Bell),
-            FilterDesign::new(1.0 / 0.4, 640.0, -5.0, self.fs, FilterType::Bell),
-            FilterDesign::new(1.0 / 0.4, 2560.0, -5.0, self.fs, FilterType::Bell),
-            FilterDesign::new(1.0 / 0.4, 10240.0, -5.0, self.fs, FilterType::Bell),
-        ];
-        let chain = FilterChain::new_from_filters(chain_filters);
-        self.chain_pool.insert(chain.id, chain);
 
         while self.chain_pool.len() < self.settings.chains_per_generation {
             let mut chain_filters = Vec::new();
@@ -134,6 +122,8 @@ impl FilterZone {
         diff_spectrum: Vec<FreqValue>,
     ) -> Result<Option<FilterChain>, FilterZoneError> {
         let current_chain_info = self.current_population_scores.entry(chain_id).or_default();
+
+        // scores of all zeros imply silence is flowing through.
         if score > self.settings.score_threshold {
             current_chain_info.push((score, diff_spectrum));
         }
@@ -159,15 +149,19 @@ impl FilterZone {
         Ok(None)
     }
 
-    pub(crate) fn set_new_chain(&mut self, new_chain: &FilterChain) -> Result<(), FilterZoneError> {
-        self.audio_processor_tx
-            .send(AudioProcessorCmd::NewChain(new_chain.clone()))
-            .map_err(FilterZoneError::FailedToSendAudioProcessorCmd)?;
+    pub(crate) fn set_new_chain(&mut self, new_chain: &FilterChain) {
+        if let Err(e) = self.audio_processor_tx.send(AudioProcessorCmd::NewChain(new_chain.clone()))
+        {
+            nih_log!("failed to send NewChainCmd {e}");
+        }
 
         self.current_chain = Some(new_chain.clone());
-        self.ui_tx
-            .send(UiCmd::NewStf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) })
-            .map_err(FilterZoneError::FailedToSendUiCmd)
+        if let Err(e) = self
+            .ui_tx
+            .send(UiCmd::Stf { data: new_chain.get_transfer_function(FC_MIN, FC_MAX, 20) })
+        {
+            nih_log!("failed to send Stf {e}");
+        }
     }
 
     fn next_generation(&mut self) -> Result<FilterChain, FilterZoneError> {
@@ -189,7 +183,7 @@ impl FilterZone {
         if let Some((id, score, diff)) = sorted_chains.first()
             && let Some(best_chain) = self.chain_pool.get(id)
         {
-            let _ = self.ui_tx.send(UiCmd::NewBestChain {
+            let _ = self.ui_tx.send(UiCmd::BestChain {
                 chain: best_chain.clone(),
                 score: *score,
                 diff: diff.clone(),
@@ -320,13 +314,12 @@ impl FilterZone {
         Ok(new_chain.clone())
     }
 
-    pub(crate) fn chain_id_matches(&self, chain_id: Option<Uuid>) -> bool {
-        self.current_chain.as_ref().map(|c| c.id) == chain_id
+    pub(crate) fn chain_id_matches(&self, chain_id: Uuid) -> bool {
+        self.current_chain.as_ref().map(|c| c.id) == Some(chain_id)
     }
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub enum FilterZoneError {
     FailedToGetIndexOfChain(Uuid),
     FailedToGetChainByIndex(usize),

@@ -25,7 +25,7 @@ pub struct FftMgr {
     scratch_vec: Vec<Complex32>,
 
     precompute_window: Vec<f32>,
-    fs: f32,
+
     db_values: Vec<FreqValue>,
 }
 
@@ -38,8 +38,12 @@ impl FftMgr {
         let windowed_values = planned_fft.make_input_vec();
         let scratch_vec = planned_fft.make_scratch_vec();
         let mut db_values = Vec::with_capacity(spectrum.len());
-        for _ in 0..spectrum.len() {
-            db_values.push(FreqValue { freq: 0.0, magnitude: 0.0 });
+
+        // Precalculate the frequencies.
+        let freq_increment = (fs / 2.0) / (spectrum.len() - 1) as f32;
+        for i in 0..spectrum.len() {
+            let freq = freq_increment * i as f32;
+            db_values.push(FreqValue { freq, magnitude: 0.0 });
         }
 
         let mut precompute_window = Vec::new();
@@ -54,7 +58,7 @@ impl FftMgr {
             windowed_values,
             spectrum,
             scratch_vec,
-            fs,
+
             db_values,
             precompute_window,
         }
@@ -85,13 +89,11 @@ impl FftMgr {
         }
     }
 
-    // todo performance optimise this, maybe we precalculate the freqs.
+    // todo performance optimise this
     fn convert_to_freqvalue(&mut self) {
-        let freq_increment = (self.fs / 2.0) / (self.spectrum.len() - 1) as f32;
-
         for (i, linear_value) in self.spectrum.iter().enumerate() {
-            let db_value = linear_to_dbfs(linear_value.abs() / self.spectrum.len() as f32);
-            self.db_values[i] = FreqValue { freq: i as f32 * freq_increment, magnitude: db_value };
+            self.db_values[i].magnitude =
+                linear_to_dbfs(linear_value.abs() / self.spectrum.len() as f32);
         }
     }
 

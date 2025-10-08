@@ -15,8 +15,5 @@ if [ -f "$FILE" ]; then
   rm "$FILE"
 fi
 
-perf record  $here/../target/release-symbols/convergence_test --sim-time 60 --fixed-filters --fixed-seed
 
-sleep 2
-
-perf report
+cargo flamegraph -p convergence_test --profile release-symbols -- --sim-time 10 --fixed-filters --fixed-seed

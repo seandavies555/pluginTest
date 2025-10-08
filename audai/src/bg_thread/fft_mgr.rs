@@ -23,6 +23,8 @@ pub struct FftMgr {
 
     spectrum: Vec<Complex32>,
     scratch_vec: Vec<Complex32>,
+
+    precompute_window: Vec<f32>,
     fs: f32,
     db_values: Vec<FreqValue>,
 }
@@ -39,6 +41,13 @@ impl FftMgr {
         for _ in 0..spectrum.len() {
             db_values.push(FreqValue { freq: 0.0, magnitude: 0.0 });
         }
+
+        let mut precompute_window = Vec::new();
+
+        for i in 0..FFT_SIZE {
+            let thing = 0.5 * (1.0 - f32::cos(TWO_PI * i as f32 / FFT_SIZE as f32));
+            precompute_window.push(thing);
+        }
         Self {
             _planner: planner,
             planned_fft,
@@ -47,6 +56,7 @@ impl FftMgr {
             scratch_vec,
             fs,
             db_values,
+            precompute_window,
         }
     }
 
@@ -70,12 +80,8 @@ impl FftMgr {
     }
 
     fn apply_window(&mut self, values: circular_buffer::Iter<f32>) {
-        let length = values.len();
-
         for (i, value) in values.enumerate() {
-            let thing = 0.5 * (1.0 - f32::cos(TWO_PI * i as f32 / length as f32));
-
-            self.windowed_values[i] = value * thing;
+            self.windowed_values[i] = value * self.precompute_window[i];
         }
     }
 

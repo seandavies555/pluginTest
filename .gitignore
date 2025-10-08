@@ -14,3 +14,5 @@ gui.html
 
 perf.data
 perf.data.old
+
+*.svg

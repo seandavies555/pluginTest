@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use circular_buffer::CircularBuffer;
 use nih_plug::prelude::*;
-use realfft::num_traits::Signed;
 use rust_dsp::FreqValue;
 use uuid::Uuid;
 
@@ -284,22 +283,4 @@ fn get_avg(thing: &[FreqValue]) -> f32 {
         nih_error!("error in get_avg, sum {} result {} length {}", sum, result, length);
     }
     result
-}
-
-fn linear_to_dbfs(value: f32) -> f32 {
-    const MIN_DB: f32 = -144.0;
-    // todo this seems also very slow, explicit vector?
-    let no = 20.0 * f32::log10(value);
-
-    if !no.is_normal() {
-        if no.is_infinite() {
-            if no.is_positive() {
-                return 0.0;
-            }
-            return MIN_DB;
-        } else if no.is_nan() {
-            return MIN_DB;
-        }
-    }
-    no
 }

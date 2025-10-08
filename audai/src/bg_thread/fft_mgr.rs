@@ -4,9 +4,7 @@ use nih_plug::nih_log;
 use realfft::num_complex::{Complex32, ComplexFloat};
 use realfft::{RealFftPlanner, RealToComplex};
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
-use rust_dsp::{FreqValue, TWO_PI};
-
-use crate::bg_thread::linear_to_dbfs;
+use rust_dsp::{FreqValue, TWO_PI, linear_to_dbfs};
 
 pub const FFT_SIZE: usize = 16384 * 8;
 
@@ -26,7 +24,7 @@ pub struct FftMgr {
 
     precompute_window: Vec<f32>,
 
-    db_values: Vec<FreqValue>,
+    frequencies: Vec<f32>,
 }
 
 impl FftMgr {
@@ -37,13 +35,13 @@ impl FftMgr {
         let spectrum = planned_fft.make_output_vec();
         let windowed_values = planned_fft.make_input_vec();
         let scratch_vec = planned_fft.make_scratch_vec();
-        let mut db_values = Vec::with_capacity(spectrum.len());
+        let mut frequencies = Vec::with_capacity(spectrum.len());
 
         // Precalculate the frequencies.
         let freq_increment = (fs / 2.0) / (spectrum.len() - 1) as f32;
         for i in 0..spectrum.len() {
             let freq = freq_increment * i as f32;
-            db_values.push(FreqValue { freq, magnitude: 0.0 });
+            frequencies.push(freq);
         }
 
         let mut precompute_window = Vec::new();
@@ -59,12 +57,12 @@ impl FftMgr {
             spectrum,
             scratch_vec,
 
-            db_values,
+            frequencies,
             precompute_window,
         }
     }
 
-    pub fn fft(&mut self, values: circular_buffer::Iter<f32>) {
+    pub fn fft_with_smoothing(&mut self, values: circular_buffer::Iter<f32>) -> Vec<FreqValue> {
         self.apply_window(values);
 
         if let Err(e) = self.planned_fft.process_with_scratch(
@@ -74,26 +72,12 @@ impl FftMgr {
         ) {
             nih_log!("error in fft process {:?}", e);
         }
-
-        self.convert_to_freqvalue();
-    }
-
-    pub fn fft_with_smoothing(&mut self, values: circular_buffer::Iter<f32>) -> Vec<FreqValue> {
-        self.fft(values);
         self.smoothen_audio()
     }
 
     fn apply_window(&mut self, values: circular_buffer::Iter<f32>) {
         for (i, value) in values.enumerate() {
             self.windowed_values[i] = value * self.precompute_window[i];
-        }
-    }
-
-    // todo performance optimise this
-    fn convert_to_freqvalue(&mut self) {
-        for (i, linear_value) in self.spectrum.iter().enumerate() {
-            self.db_values[i].magnitude =
-                linear_to_dbfs(linear_value.abs() / self.spectrum.len() as f32);
         }
     }
 
@@ -104,27 +88,25 @@ impl FftMgr {
 
         let mut results = Vec::new();
         let mut running_total = 0.0;
-        let mut no_averaged = 0;
 
         // While we still have values and we're in the range we care about.
-        while value_index < self.db_values.len() && lower_edge < FC_MAX as f32 {
-            let value = self.db_values[value_index];
+        while value_index < self.frequencies.len() && lower_edge < FC_MAX as f32 {
+            let freq = self.frequencies[value_index];
 
             // If we're out of the range for this bin, move to the next bin.
-            if value.freq > upper_edge {
+            if freq > upper_edge {
                 results.push(FreqValue {
-                    magnitude: running_total / no_averaged as f32,
+                    magnitude: linear_to_dbfs(running_total),
                     freq: f32::sqrt(lower_edge * upper_edge),
                 });
                 running_total = 0.0;
-                no_averaged = 0;
+
                 lower_edge = upper_edge;
                 upper_edge = lower_edge * f32::powf(2.0, OCT_FRAC);
             }
             // only count the value if its in the range we care about.
-            if value.freq > lower_edge {
-                running_total += value.magnitude;
-                no_averaged += 1;
+            if freq > lower_edge {
+                running_total += self.spectrum[value_index].abs() / self.spectrum.len() as f32;
             }
             // increment the index.
             value_index += 1;
@@ -137,6 +119,7 @@ impl FftMgr {
 #[cfg(test)]
 mod tests {
     use circular_buffer::CircularBuffer;
+    use rust_dsp::dbfs_to_linear;
 
     use super::*;
 
@@ -184,39 +167,22 @@ mod tests {
             (peak_freq - TEST_FREQUENCY).abs()
         );
 
-        // Check that magnitude is reasonable
-        // Note: Hann window has coherent gain of ~0.5 (-6dB), plus normalization and smoothing
-        // So we expect the peak to be significantly lower than 0 dB
+        let energy_tolerance = 3.0;
         assert!(
-            max_magnitude > -120.0 && max_magnitude < 0.0,
-            "Peak magnitude {} dB is outside expected range for amplitude {} sine wave",
+            (max_magnitude - linear_to_dbfs(AMPLITUDE)).abs() < energy_tolerance,
+            "Expected peak {} dB is not close to peak {} dB",
             max_magnitude,
-            AMPLITUDE
+            linear_to_dbfs(AMPLITUDE),
         );
-        println!(
-            "expected peak_freq: {:.2} expected max_mag {:.2}",
-            TEST_FREQUENCY,
-            linear_to_dbfs(AMPLITUDE)
-        );
-        println!("peak_freq: {:.2} max_mag {:.2}", peak_freq, max_magnitude);
-
-        // Verify all frequencies are in expected range
-        for freq_value in &result {
-            assert!(
-                freq_value.freq >= FC_MIN as f32 && freq_value.freq <= FC_MAX as f32,
-                "Frequency {} is outside expected range [{}, {}]",
-                freq_value.freq,
-                FC_MIN,
-                FC_MAX
-            );
-        }
+        println!("expected peak_freq: {TEST_FREQUENCY:.2} peak_freq {peak_freq:.2}");
+        println!("expected_max_mag: {:.2} max_mag {:.2}", linear_to_dbfs(AMPLITUDE), max_magnitude);
     }
 
     #[test]
     fn test_fft_with_low_frequency() {
         // Test with low frequency sine wave (60 Hz)
         const SAMPLE_RATE: f32 = 48000.0;
-        const TEST_FREQUENCY: f32 = 60.0; // 60 Hz sine wave
+        const TEST_FREQUENCY: f32 = 100.0;
         const AMPLITUDE: f32 = 0.5;
 
         let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
@@ -243,27 +209,22 @@ mod tests {
             }
         }
 
-        println!(
-            "expected peak_freq: {:.2} expected max_mag {:.2}",
-            TEST_FREQUENCY,
-            linear_to_dbfs(AMPLITUDE)
-        );
-        println!("peak_freq: {:.2} max_mag {:.2}", peak_freq, max_magnitude);
+        println!("expected peak_freq: {TEST_FREQUENCY:.2} peak_freq {peak_freq:.2}");
+        println!("expected_max_mag: {:.2} max_mag {:.2}", linear_to_dbfs(AMPLITUDE), max_magnitude);
 
         // Check that peak is near the test frequency
-        let freq_tolerance = 50.0;
+        let freq_tolerance = 10.0;
         assert!(
             (peak_freq - TEST_FREQUENCY).abs() < freq_tolerance,
-            "Peak frequency {} Hz is not close to expected {} Hz",
-            peak_freq,
-            TEST_FREQUENCY
+            "Peak frequency {peak_freq} Hz is not close to expected {TEST_FREQUENCY} Hz"
         );
 
-        // Check magnitude is reasonable
+        let energy_tolerance = 3.0;
         assert!(
-            max_magnitude > -120.0 && max_magnitude < 0.0,
-            "Peak magnitude {} dB is outside expected range",
-            max_magnitude
+            (max_magnitude - linear_to_dbfs(AMPLITUDE)).abs() < energy_tolerance,
+            "Expected peak {} dB is not close to peak {} dB",
+            max_magnitude,
+            linear_to_dbfs(AMPLITUDE),
         );
     }
 
@@ -290,7 +251,7 @@ mod tests {
             }
         }
 
-        println!("max_mag {:.2}", max_magnitude);
+        println!("silence max_mag {max_magnitude:.2}");
 
         assert!(!result.is_empty(), "FFT result should not be empty");
 
@@ -303,5 +264,37 @@ mod tests {
                 freq_value.freq
             );
         }
+    }
+
+    #[test]
+    fn check_no_energy_is_lost() {
+        // Test with low frequency sine wave (60 Hz)
+        const SAMPLE_RATE: f32 = 48000.0;
+        const TEST_FREQUENCY: f32 = 60.0; // 60 Hz sine wave
+        const AMPLITUDE: f32 = 1.0;
+
+        let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
+
+        // Generate low frequency sine wave
+        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
+        for i in 0..FFT_SIZE {
+            let phase = TWO_PI * TEST_FREQUENCY * (i as f32) / SAMPLE_RATE;
+            let sample = AMPLITUDE * phase.sin();
+            buffer.push_back(sample);
+        }
+
+        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+
+        assert!(!result.is_empty(), "FFT result should not be empty");
+
+        let sum = linear_to_dbfs(result.iter().map(|v| dbfs_to_linear(v.magnitude)).sum::<f32>());
+
+        let expected = linear_to_dbfs(AMPLITUDE);
+        println!("Expected {expected:.2} sum {sum:.2}");
+        let energy_tolerance = 3.0;
+        assert!(
+            (expected - sum).abs() < energy_tolerance,
+            "Expected Energy {expected} dB is not close to sum {sum} dB",
+        );
     }
 }

@@ -1,6 +1,5 @@
-use std::f32;
-
 use num::Signed;
+use std::f32;
 
 pub mod filter;
 

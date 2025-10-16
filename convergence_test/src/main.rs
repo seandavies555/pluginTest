@@ -1,7 +1,3 @@
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, mpsc};
-use std::time::Instant;
-
 use audai::AudaiParams;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::AudioProcessorCmd;
@@ -14,6 +10,9 @@ use rand::{Rng, SeedableRng};
 use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, mpsc};
+use std::time::Instant;
 use uuid::Uuid;
 
 /// Fixed seed for reproducible testing

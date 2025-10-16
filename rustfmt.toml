@@ -9,5 +9,5 @@ where_single_line = true
 brace_style = "PreferSameLine"
 newline_style = "Unix"
 
-group_imports = "StdExternalCrate"
+group_imports = "One"
 imports_granularity = "Module"

@@ -1,10 +1,9 @@
-use std::sync::Arc;
-
 use nih_plug::nih_log;
 use realfft::num_complex::{Complex32, ComplexFloat};
 use realfft::{RealFftPlanner, RealToComplex};
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
 use rust_dsp::{FreqValue, TWO_PI, linear_to_dbfs};
+use std::sync::Arc;
 
 pub const FFT_SIZE: usize = 16384 * 8;
 
@@ -118,10 +117,9 @@ impl FftMgr {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use circular_buffer::CircularBuffer;
     use rust_dsp::dbfs_to_linear;
-
-    use super::*;
 
     #[test]
     fn test_fft_with_known_sine_wave() {

@@ -1,19 +1,17 @@
 mod filter_processor;
 
+use crate::AudaiParams;
+use crate::bg_thread::{AudioToBg, BGProcessor};
+use crate::ui_thread::UiCmd;
+use filter_processor::FilterProcessor;
+use nih_plug::prelude::*;
+use rust_dsp::filter::chain::FilterChain;
 use std::f32;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::Instant;
-
-use filter_processor::FilterProcessor;
-use nih_plug::prelude::*;
-use rust_dsp::filter::chain::FilterChain;
 use triple_buffer::triple_buffer;
-
-use crate::AudaiParams;
-use crate::bg_thread::{AudioToBg, BGProcessor};
-use crate::ui_thread::UiCmd;
 
 const MAX_AUDIO: usize = 7068;
 const MAX_AUX: usize = 2;

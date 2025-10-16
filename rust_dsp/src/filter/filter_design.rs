@@ -1,11 +1,10 @@
+use crate::TWO_PI;
 use num::Complex;
 use num::complex::ComplexFloat;
 use rand::Rng;
 use rand_distr::Normal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-
-use crate::TWO_PI;
 /// Maximum frequency a bell filter should have as its Fc
 pub const FC_MAX: u32 = 20000;
 /// Minimum frequency a bell filter should have as its Fc

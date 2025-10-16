@@ -1,0 +1,39 @@
+Performance Hotspots from flamegraphs/flamegraph_native_new_v3.svg (perf.sh, SIMD taps + `target-cpu=native`)
+
+Context reminder: only `rust_dsp::filter::FilterWithTaps::supply_samples` runs on the real-time audio thread. All BGProcessor work, including FFTs and scoring, executes off the real-time path and can trade latency for throughput.
+
+1. audai/src/bg_thread/mod.rs:192 – BGProcessor::generate_score (~69.5% inclusive)
+   - Dominant cost now; nearly three quarters of all samples stay inside the scoring loop. Roughly half of this time sits in `Vec::collect`/`spec_extend` when rebuilding spectra each generation.
+   Suggested improvements (background-safe):
+     • Reuse the `diff_spectrum` buffer instead of collecting into a fresh `Vec` every pass (e.g., `clear` + `extend_from_slice`).
+     • Hoist score aggregation scratch storage into `FilterMgr` and share it across chains to avoid repeated allocations.
+     • Consider down-sampling or skipping FFT passes for stagnant generations to slash score cadence.
+
+2. audai/src/bg_thread/fft_mgr.rs:64 – FftMgr::fft_with_smoothing (~35.3% inclusive)
+   - FFT execution plus the smoothing post-process still burns over a third of runtime. `smoothen_audio` alone accounts for ~33% inclusive across duplicated call stacks.
+   Suggested improvements (background-safe):
+     • Pre-size the results vector once and fill slots in-place to avoid `push`/reallocation churn.
+     • Cache octave boundaries and reuse running powers to minimise powf/sqrt and `abs()` calls.
+     • Experiment with smaller FFT windows or late-binding a lighter transform when convergence detects low activity.
+
+3. audai/src/bg_thread/fft_mgr.rs:83 – FftMgr::smoothen_audio (~33% inclusive)
+   - The loop spends most of its time normalising magnitudes (`abs()` + `/len`) and calling `linear_to_dbfs` for every bin.
+   Suggested improvements (background-safe):
+     • Replace per-bin division with a precomputed reciprocal of `spectrum.len()` and reuse it.
+     • Batch `linear_to_dbfs` conversions with a LUT or polynomial approximation if display fidelity allows.
+     • Explore stepping multiple FFT bins per iteration to reduce branch pressure and leverage SIMD accumulators.
+
+4. circular_buffer::CircularBuffer::extend/push_back (~7.3% inclusive)
+   - Window rotation still walks element-by-element before every FFT.
+   Suggested improvements (background-safe):
+     • Swap to slice copies (`copy_from_slice`/`rotate_left`) when adding a full block.
+     • If overlap is fixed, maintain twin ring buffers so writes stay cache friendly.
+
+5. rust_dsp/src/filter/mod.rs:43 – FilterWithTaps::supply_samples (~5.5% inclusive, real-time)
+   - Current implementation still uses the scalar biquad (`b0..a2` with x/y history). No SIMD shuffles yet; the hotspot shrank because the real-time path now does less overall work compared to the background threads.
+   Suggested improvements (real-time critical):
+     • Inline the multiply-accumulate loop and adopt `mul_add` to cut register traffic.
+     • Cache filter coefficients per tap (per TODO in the source) so the loop avoids chasing `FilterDesign` each sample.
+     • If SIMD is revisited later, ensure history updates stay consistent (remember to advance both `y1` and `y2`).
+
+Also note: `convergence_test::create_input_audio` (~16.8%) and `generate_and_process_audio` (~22.3%) are harness-only; no impact on plug-in runtime but can be trimmed for faster regression runs.

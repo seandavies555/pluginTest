@@ -1,9 +1,8 @@
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-
 use crate::FreqValue;
 use crate::filter::FilterTaps;
 use crate::filter::filter_design::FilterDesign;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct FilterChain {

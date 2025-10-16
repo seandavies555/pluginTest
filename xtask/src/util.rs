@@ -1,10 +1,8 @@
+use crate::CompilationTarget;
+use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-
-use anyhow::{Context, Result};
-
-use crate::CompilationTarget;
 
 /// Acts the same as [`reflink::reflink_or_copy()`], but it removes existing files first. This works
 /// around a limitation of macOS that the reflink crate also applies to other platforms to stay

@@ -1,7 +1,4 @@
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
-
+use crate::AudaiParams;
 use nih_plug::prelude::*;
 use nih_plug_webview::*;
 use parking_lot::Mutex;
@@ -9,8 +6,9 @@ use rust_dsp::FreqValue;
 use rust_dsp::filter::chain::FilterChain;
 use serde::Deserialize;
 use serde_json::json;
-
-use crate::AudaiParams;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 const MIN_HEIGHT: u32 = 600;
 const MIN_WIDTH: u32 = 800;

@@ -1,21 +1,19 @@
-use std::collections::HashMap;
-use std::fmt::Display;
-use std::sync::mpsc::SendError;
-use std::sync::{Arc, mpsc};
-use std::time::Instant;
-
+use crate::AudaiParams;
+use crate::bg_thread::get_avg_aux_spectrum;
+use crate::rt_thread::AudioProcessorCmd;
+use crate::ui_thread::UiCmd;
 use indexmap::IndexMap;
 use nih_plug::nih_log;
 use rand::prelude::*;
 use rust_dsp::FreqValue;
 use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::sync::mpsc::SendError;
+use std::sync::{Arc, mpsc};
+use std::time::Instant;
 use uuid::Uuid;
-
-use crate::AudaiParams;
-use crate::bg_thread::get_avg_aux_spectrum;
-use crate::rt_thread::AudioProcessorCmd;
-use crate::ui_thread::UiCmd;
 
 /// Configuration settings for the genetic algorithm filter zone
 #[derive(Debug, Clone, Copy)]

@@ -1,19 +1,17 @@
-use std::f32;
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, mpsc};
-use std::thread::sleep;
-use std::time::Duration;
-
-use circular_buffer::CircularBuffer;
-use nih_plug::prelude::*;
-use rust_dsp::FreqValue;
-use uuid::Uuid;
-
 use crate::AudaiParams;
 use crate::bg_thread::fft_mgr::{FFT_SIZE, FftMgr};
 use crate::bg_thread::filter_mgr::FilterMgr;
 use crate::rt_thread::AudioProcessorCmd;
 use crate::ui_thread::UiCmd;
+use circular_buffer::CircularBuffer;
+use nih_plug::prelude::*;
+use rust_dsp::FreqValue;
+use std::f32;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, mpsc};
+use std::thread::sleep;
+use std::time::Duration;
+use uuid::Uuid;
 
 pub const RECORDING_LENGTH: usize = 5;
 

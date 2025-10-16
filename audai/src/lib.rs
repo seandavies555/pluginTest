@@ -1,11 +1,10 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
-
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
 use parking_lot::Mutex;
 use rt_thread::RTProcessor;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 pub mod bg_thread;
 

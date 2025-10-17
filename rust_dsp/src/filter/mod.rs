@@ -85,16 +85,16 @@ impl FilterTaps {
     }
 
     pub fn supply_samples_with_design(&mut self, samples: &mut [f32], design: &FilterDesign) {
-        for i in 0..samples.len() {
-            let y0 = design.b0 * samples[i] + design.b1 * self.x1 + design.b2 * self.x2
+        for sample in samples {
+            let y0 = design.b0 * *sample + design.b1 * self.x1 + design.b2 * self.x2
                 - design.a1 * self.y1
                 - design.a2 * self.y2;
             self.x2 = self.x1;
-            self.x1 = samples[i];
+            self.x1 = *sample;
 
             self.y2 = self.y1;
 
-            samples[i] = y0;
+            *sample = y0;
         }
     }
 }

@@ -1,0 +1,14 @@
+name: Delete Old Artifacts
+
+on:
+  workflow_dispatch: # Manually trigger this workflow
+
+jobs:
+  delete_artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete old artifacts
+        uses: geekyeggo/delete-artifact@v5.1.0
+        with:
+          name: bundled

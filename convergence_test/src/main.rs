@@ -1,19 +1,19 @@
 use audai::AudaiParams;
 use audai::bg_thread::{AudioToBg, BGProcessor};
-use audai::rt_thread::AudioProcessorCmd;
+use audai::rt_thread::filter_processor::FilterProcessor;
+use audai::rt_thread::{AudioProcessorCmd, RTProcessor};
 use audai::ui_thread::UiCmd;
 use clap::Parser;
 use nih_plug::params::{BoolParam, FloatParam, IntParam};
-use nih_plug::prelude::{FloatRange, IntRange};
+use nih_plug::prelude::{AuxiliaryBuffers, Buffer, FloatRange, IntRange};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use rust_dsp::filter::FilterWithTaps;
 use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
+use std::mem;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
-use uuid::Uuid;
 
 /// Fixed seed for reproducible testing
 const FIXED_SEED: u64 = 42;
@@ -27,16 +27,13 @@ fn main() {
 
     args.print_header();
 
-    let (mut bg_processor, audio_processor_rx, ui_rx, mut audio_input) = setup_test(&args);
+    let (mut bg_processor, mut rt_processor, ui_rx) = setup_test(&args);
 
     let target_filter_designs = if args.fixed_filters {
         create_target_filters(args.sample_rate)
     } else {
         create_random_target_filters(args.sample_rate, 5)
     };
-    let (mut target_filters, mut bg_filters) =
-        initialize_filters(&target_filter_designs, args.num_aux_channels);
-
     let mut rng: StdRng = if args.fixed_seed {
         println!("Using fixed seed: {FIXED_SEED}\n");
         SeedableRng::seed_from_u64(FIXED_SEED)
@@ -44,32 +41,32 @@ fn main() {
         let mut thread_rng = rand::rng();
         StdRng::from_rng(&mut thread_rng)
     };
-    let mut state = TestState::new();
+    let mut state = TestState::new(&args, &target_filter_designs);
 
     println!("Starting test loop...\n");
 
     for iteration in 0..args.max_iterations() {
-        process_messages(
-            &audio_processor_rx,
-            &ui_rx,
-            &mut state,
-            &mut bg_filters,
-            args.num_aux_channels,
-        );
+        // Step 1: Generate white noise for audio buffer
+        generate_random_input_audio(&mut rng, &mut state);
 
-        generate_and_process_audio(
-            &mut rng,
-            &mut target_filters,
-            &mut bg_filters,
-            &args,
-            state.current_chain_id,
-            iteration,
-            audio_input.input_buffer_publisher(),
-        );
+        // Step 2: Call supply_audio on RTProcessor
+        // This will apply the evolved filter chain and send data to BGProcessor
+        rt_processor.supply_audio(&mut state.audio_buffer, &mut state.aux_buffer);
+
+        // Step 3: Mono the audio and copy to aux buffer for next iteration
+        // Convert stereo/multi-channel audio to mono and store in aux channels
+        mono_audio_to_aux(&args, &mut state);
+
+        // Step 4: Apply target filter to aux buffer
+        // Note: We need to apply the filter to a Buffer, not aux_channel_storage directly
+        // The aux_buffer.inputs[0] already points to aux_channel_storage, so we apply to it
+        apply_target_filters_to_aux(&mut state);
 
         if bg_processor.updated_audio_available() {
             bg_processor.handle_new_audio();
         }
+
+        process_messages(&ui_rx, &mut state);
 
         update_progress(&mut state, &args, args.block_size, iteration);
     }
@@ -222,7 +219,14 @@ impl Args {
 struct TestState {
     best_scores: Vec<f32>,
     best_chains: Vec<FilterChain>,
-    current_chain_id: Option<Uuid>,
+    target_filter_processor: FilterProcessor,
+    audio_buffer: Buffer<'static>,
+    #[allow(dead_code)] // Owns memory for audio_buffer
+    audio_channel_storage: Vec<Box<[f32]>>,
+    aux_buffer: AuxiliaryBuffers<'static>,
+    #[allow(dead_code)] // Owns memory for aux_buffer
+    aux_buffer_storage: Vec<Buffer<'static>>,
+    aux_channel_storage: Vec<Box<[f32]>>,
     samples_processed: usize,
     minutes_elapsed: usize,
     test_start_time: Instant,
@@ -230,11 +234,67 @@ struct TestState {
 }
 
 impl TestState {
-    fn new() -> Self {
+    fn new(args: &Args, target_designs: &[FilterDesign]) -> Self {
+        let mut target_filter_processor = FilterProcessor::new(args.num_aux_channels);
+        target_filter_processor
+            .update_chain(FilterChain::new_from_filters(target_designs.to_vec()));
+
+        // Create audio channel storage for main audio buffer
+        let mut audio_channel_storage: Vec<Box<[f32]>> = (0..args.num_main_channels)
+            .map(|_| vec![0.0; args.block_size].into_boxed_slice())
+            .collect();
+
+        let mut audio_buffer: Buffer<'static> = Buffer::default();
+        unsafe {
+            audio_buffer.set_slices(args.block_size, |output_slices| {
+                output_slices.clear();
+                for channel in &mut audio_channel_storage {
+                    let slice: &mut [f32] = channel.as_mut();
+                    // SAFETY: `slice` lives for the entire lifetime of `audio_channel_storage`
+                    // and `audio_buffer` is declared before it in the struct, ensuring the
+                    // buffer is dropped before the backing storage.
+                    output_slices.push(mem::transmute::<&mut [f32], &'static mut [f32]>(slice));
+                }
+            });
+        }
+
+        // Create aux channel storage for auxiliary inputs
+        let mut aux_channel_storage: Vec<Box<[f32]>> = (0..args.num_aux_channels)
+            .map(|_| vec![0.0; args.block_size].into_boxed_slice())
+            .collect();
+
+        let mut aux_input_buffer: Buffer<'static> = Buffer::default();
+        unsafe {
+            aux_input_buffer.set_slices(args.block_size, |output_slices| {
+                output_slices.clear();
+                for channel in &mut aux_channel_storage {
+                    let slice: &mut [f32] = channel.as_mut();
+                    // SAFETY: `slice` lives for the entire lifetime of `aux_channel_storage`
+                    output_slices.push(mem::transmute::<&mut [f32], &'static mut [f32]>(slice));
+                }
+            });
+        }
+
+        let mut aux_buffer_storage = vec![aux_input_buffer];
+
+        let aux_buffer = unsafe {
+            AuxiliaryBuffers {
+                inputs: mem::transmute::<&mut [Buffer<'static>], &'static mut [Buffer<'static>]>(
+                    aux_buffer_storage.as_mut_slice(),
+                ),
+                outputs: &mut [],
+            }
+        };
+
         Self {
             best_scores: Vec::new(),
             best_chains: Vec::new(),
-            current_chain_id: None,
+            target_filter_processor,
+            audio_buffer,
+            audio_channel_storage,
+            aux_buffer,
+            aux_buffer_storage,
+            aux_channel_storage,
             samples_processed: 0,
             minutes_elapsed: 0,
             test_start_time: Instant::now(),
@@ -243,20 +303,13 @@ impl TestState {
     }
 }
 
-/// Setup communication channels, triple buffer, and `BGProcessor`
-fn setup_test(
-    args: &Args,
-) -> (
-    BGProcessor,
-    mpsc::Receiver<AudioProcessorCmd>,
-    mpsc::Receiver<UiCmd>,
-    triple_buffer::Input<AudioToBg>,
-) {
+/// Setup `RtProcessor` and `BGProcessor`
+fn setup_test(args: &Args) -> (BGProcessor, RTProcessor, mpsc::Receiver<UiCmd>) {
     // Create communication channels
     let (audio_processor_tx, audio_processor_rx) = mpsc::channel::<AudioProcessorCmd>();
     let (ui_tx, ui_rx) = mpsc::channel::<UiCmd>();
 
-    // Create triple buffer for audio communication
+    // Create triple buffer for audio communication between RT and BG processors
     let initial_audio_data = AudioToBg {
         audio: vec![vec![0.0; args.block_size]; args.num_main_channels],
         audio_samples: args.block_size,
@@ -266,22 +319,32 @@ fn setup_test(
         counter: 0,
     };
 
-    let (audio_input, audio_output) = triple_buffer::triple_buffer(&initial_audio_data);
+    let (bg_tx, bg_rx) = triple_buffer::triple_buffer(&initial_audio_data);
 
-    // Create BGProcessor with filter zone settings from args
+    // Create BGProcessor manually (not in a thread - we'll control it manually)
     let bg_processor = BGProcessor::new(
         args.num_aux_channels,
         args.sample_rate,
         audio_processor_tx,
         ui_tx,
         Arc::new(args.into()),
-        audio_output,
+        bg_rx,
         Arc::new(AtomicBool::new(false)),
     );
 
-    println!("BGProcessor created successfully\n");
+    // Manually instantiate RTProcessor without spawning background thread
+    let rt_processor = RTProcessor {
+        _handle: None, // No background thread
+        rx: audio_processor_rx,
+        bg_tx,
+        filter_processor: FilterProcessor::new(args.num_main_channels),
+        fs: args.sample_rate,
+        counter: 0,
+    };
 
-    (bg_processor, audio_processor_rx, ui_rx, audio_input)
+    println!("RTProcessor and BGProcessor created successfully\n");
+
+    (bg_processor, rt_processor, ui_rx)
 }
 
 /// Create target filters that the GA should converge to
@@ -339,47 +402,8 @@ fn create_random_target_filters(sample_rate: f32, num_filters: usize) -> Vec<Fil
     filters
 }
 
-/// Initialize filter state structures
-fn initialize_filters(
-    target_designs: &[FilterDesign],
-    num_aux_channels: usize,
-) -> (Vec<Vec<FilterWithTaps>>, Vec<Vec<FilterWithTaps>>) {
-    let target_filters = (0..num_aux_channels)
-        .map(|_| {
-            target_designs
-                .iter()
-                .map(|design| FilterWithTaps::new_from_existing_design(*design, 1))
-                .collect()
-        })
-        .collect();
-
-    let bg_filters = (0..num_aux_channels).map(|_| Vec::new()).collect();
-
-    (target_filters, bg_filters)
-}
-
-/// Process incoming messages from `BGProcessor` and UI
-fn process_messages(
-    audio_processor_rx: &mpsc::Receiver<AudioProcessorCmd>,
-    ui_rx: &mpsc::Receiver<UiCmd>,
-    state: &mut TestState,
-    bg_filters: &mut [Vec<FilterWithTaps>],
-    num_aux_channels: usize,
-) {
-    // Check for messages from BGProcessor
-    while let Ok(AudioProcessorCmd::NewChain(chain)) = audio_processor_rx.try_recv() {
-        state.current_chain_id = Some(chain.id);
-
-        // Update bg_filters with new chain
-        for filters in bg_filters.iter_mut().take(num_aux_channels) {
-            *filters = chain
-                .filters
-                .iter()
-                .map(|design| FilterWithTaps::new_from_existing_design(*design, 1))
-                .collect();
-        }
-    }
-
+/// Process incoming messages from `RTProcessor` and UI
+fn process_messages(ui_rx: &mpsc::Receiver<UiCmd>, state: &mut TestState) {
     // Check for UI messages (including NewBestChain with scores)
     while let Ok(ui_cmd) = ui_rx.try_recv() {
         match ui_cmd {
@@ -399,55 +423,34 @@ fn process_messages(
     }
 }
 
-/// Generate white noise and process through filters
-fn generate_and_process_audio(
-    rng: &mut impl Rng,
-    target_filters: &mut [Vec<FilterWithTaps>],
-    bg_filters: &mut [Vec<FilterWithTaps>],
-    args: &Args,
-    current_chain_id: Option<Uuid>,
-    iteration: usize,
-    mut input_buffer: triple_buffer::InputPublishGuard<AudioToBg>,
-) {
-    // Generate white noise for reference audio directly into buffer
-    create_input_audio(rng, args, &mut input_buffer);
-
-    for aux_idx in 0..args.num_aux_channels {
-        let aux_samples = &mut input_buffer.aux_inputs[aux_idx];
-        for filter in &mut target_filters[aux_idx] {
-            filter.supply_samples(aux_samples, 0);
-        }
-
-        // Apply BG filters (if any)
-        for filter in &mut bg_filters[aux_idx] {
-            filter.supply_samples(aux_samples, 0);
+fn generate_random_input_audio(rng: &mut impl Rng, state: &mut TestState) {
+    // Step 1: Generate white noise for audio buffer
+    for channel in state.audio_buffer.as_slice().iter_mut() {
+        for sample in channel.iter_mut() {
+            *sample = rng.random_range(-1.0..1.0);
         }
     }
-
-    // Set metadata
-    input_buffer.audio_samples = args.block_size;
-    input_buffer.aux_samples = args.block_size;
-    input_buffer.chain_id = current_chain_id;
-    input_buffer.counter = iteration;
 }
 
-// Generate white noise for reference audio directly into buffer
-fn create_input_audio(
-    rng: &mut impl Rng,
-    args: &Args,
-    input_buffer: &mut triple_buffer::InputPublishGuard<AudioToBg>,
-) {
-    for ch in 0..args.num_main_channels {
-        for sample_idx in 0..args.block_size {
-            input_buffer.audio[ch][sample_idx] = rng.random_range(-1.0..1.0);
+fn mono_audio_to_aux(args: &Args, state: &mut TestState) {
+    for sample_idx in 0..args.block_size {
+        let mono_sample: f32 =
+            state.audio_buffer.as_slice().iter().map(|ch| ch[sample_idx]).sum::<f32>()
+                / state.audio_buffer.as_slice().len() as f32;
+
+        // Copy mono sample to all aux channel storage
+        for channel in &mut state.aux_channel_storage {
+            channel[sample_idx] = mono_sample;
         }
     }
-    for sample_idx in 0..args.block_size {
-        let mono_sample: f32 = input_buffer.audio.iter().map(|ch| ch[sample_idx]).sum::<f32>()
-            / input_buffer.audio.len() as f32;
-        for aux_idx in 0..args.num_aux_channels {
-            input_buffer.aux_inputs[aux_idx][sample_idx] = mono_sample;
-        }
+}
+
+fn apply_target_filters_to_aux(state: &mut TestState) {
+    // Step 4: Apply target filter to aux buffer
+    // Note: We need to apply the filter to a Buffer, not aux_channel_storage directly
+    // The aux_buffer.inputs[0] already points to aux_channel_storage, so we apply to it
+    if let Some(aux_input) = state.aux_buffer.inputs.first_mut() {
+        state.target_filter_processor.apply_to_audio(aux_input);
     }
 }
 

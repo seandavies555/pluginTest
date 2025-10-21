@@ -190,15 +190,15 @@ impl BGProcessor {
     }
 
     pub fn generate_score(&mut self, chain_id: Uuid) -> (f32, Uuid, Vec<FreqValue>) {
+        let mut aux_spectrums = Vec::new();
+
         // Get the spectrums for each aux channel.
-        let mut aux_spectrums: Vec<Vec<FreqValue>> = self
-            .aux_circular_buffers
-            .iter()
-            .map(|aux_channel| {
+        for aux_buffer in &self.aux_circular_buffers {
+            aux_spectrums.push(
                 self.fft_zone
-                    .fft_with_smoothing(aux_channel.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE))
-            })
-            .collect();
+                    .fft_with_smoothing(aux_buffer.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE)),
+            );
+        }
 
         // Get the spectrum for the reference audio.
         let ref_spectrum = self.fft_zone.fft_with_smoothing(

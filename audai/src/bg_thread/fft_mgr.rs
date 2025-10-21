@@ -95,7 +95,8 @@ impl FftMgr {
             // If we're out of the range for this bin, move to the next bin.
             if freq > upper_edge {
                 results.push(FreqValue {
-                    magnitude: linear_to_dbfs(running_total),
+                    // we normalise by spectrum length here to reduce number of divisions.
+                    magnitude: linear_to_dbfs(running_total / self.spectrum.len() as f32),
                     freq: f32::sqrt(lower_edge * upper_edge),
                 });
                 running_total = 0.0;
@@ -105,7 +106,7 @@ impl FftMgr {
             }
             // only count the value if its in the range we care about.
             if freq > lower_edge {
-                running_total += self.spectrum[value_index].abs() / self.spectrum.len() as f32;
+                running_total += self.spectrum[value_index].abs();
             }
             // increment the index.
             value_index += 1;

@@ -70,3 +70,4 @@ jobs:
         with:
           name: bundled
           path: target/bundled
+          retention-days: 7

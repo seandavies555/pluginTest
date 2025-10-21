@@ -1,19 +1,20 @@
-use audai::AudaiParams;
+use crate::args::Args;
+use crate::state::TestState;
 use audai::bg_thread::{AudioToBg, BGProcessor};
 use audai::rt_thread::filter_processor::FilterProcessor;
 use audai::rt_thread::{AudioProcessorCmd, RTProcessor};
 use audai::ui_thread::UiCmd;
 use clap::Parser;
-use nih_plug::params::{BoolParam, FloatParam, IntParam};
-use nih_plug::prelude::{AuxiliaryBuffers, Buffer, FloatRange, IntRange};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
-use std::mem;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
+
+mod args;
+mod state;
 
 /// Fixed seed for reproducible testing
 const FIXED_SEED: u64 = 42;
@@ -63,8 +64,11 @@ fn main() {
         // The aux_buffer.inputs[0] already points to aux_channel_storage, so we apply to it
         apply_target_filters_to_aux(&mut state);
 
-        process_messages(&ui_rx, &mut state);
+        // Get messages from the ui_rx. This is where we read the best score and chain from each
+        // generation.
+        process_messages(&ui_rx, &mut state, &args);
 
+        // Print various useful things.
         update_progress(&mut state, &args, args.block_size, iteration);
     }
 
@@ -75,229 +79,6 @@ fn main() {
         args.max_degradation_ratio,
     );
     std::process::exit(exit_code);
-}
-
-/// Command line arguments for the convergence test
-#[derive(Parser, Debug)]
-#[command(name = "convergence_test")]
-#[command(about = "Test BGProcessor convergence with genetic algorithm", long_about = None)]
-struct Args {
-    /// Simulation time in minutes
-    #[arg(short = 't', long, default_value_t = 60.0)]
-    sim_time: f32,
-
-    /// Sample rate in Hz
-    #[arg(short = 's', long, default_value_t = 48000.0)]
-    sample_rate: f32,
-
-    /// Block size in samples
-    #[arg(short = 'b', long, default_value_t = 4096)]
-    block_size: usize,
-
-    /// Number of auxiliary channels
-    #[arg(short = 'a', long, default_value_t = 1)]
-    num_aux_channels: usize,
-
-    /// Number of main channels
-    #[arg(short = 'm', long, default_value_t = 2)]
-    num_main_channels: usize,
-
-    /// Use fixed target filters instead of random (fixed filters at specific frequencies)
-    #[arg(short = 'f', long, default_value_t = false)]
-    fixed_filters: bool,
-
-    /// Maximum allowed score degradation ratio (final/first). Program exits with error if
-    /// exceeded.
-    #[arg(short = 'r', long, default_value_t = 1.3)]
-    max_degradation_ratio: f32,
-
-    /// Use a fixed seed for reproducible results
-    #[arg(long, default_value_t = false)]
-    fixed_seed: bool,
-
-    /// Number of filter chains per generation
-    #[arg(long, default_value_t = 10)]
-    chains_per_generation: usize,
-
-    /// Number of filters per chain
-    #[arg(long, default_value_t = 5)]
-    filters_per_chain: usize,
-
-    /// Number of scores needed before advancing to next chain
-    #[arg(long, default_value_t = 10)]
-    scores_needed: usize,
-
-    /// Score threshold for accepting samples
-    #[arg(long, default_value_t = 0.00001)]
-    score_threshold: f32,
-
-    /// Percentage of best chains promoted to next generation (0.0 to 1.0)
-    #[arg(long, default_value_t = 0.3)]
-    promotion_percentage: f32,
-
-    /// Percentage of random filters added to gene pool (0.0 to 1.0)
-    #[arg(long, default_value_t = 0.1)]
-    random_percentage: f32,
-
-    /// Maximum attempts when generating valid filter chains
-    #[arg(long, default_value_t = 1000)]
-    max_attempts: usize,
-}
-
-impl From<&Args> for AudaiParams {
-    fn from(val: &Args) -> Self {
-        AudaiParams {
-            bypass: BoolParam::new("Bypass", false),
-            paused: BoolParam::new("Pause", false),
-            chains_per_generation: IntParam::new(
-                "Chains Per Generation",
-                val.chains_per_generation as i32,
-                IntRange::Linear { min: 1, max: 100 },
-            ),
-            filters_per_chain: IntParam::new(
-                "Filters Per Chain",
-                val.filters_per_chain as i32,
-                IntRange::Linear { min: 1, max: 20 },
-            ),
-            scores_needed: IntParam::new(
-                "Scores Needed",
-                val.scores_needed as i32,
-                IntRange::Linear { min: 1, max: 100 },
-            ),
-            score_threshold: FloatParam::new(
-                "Score Threshold",
-                val.score_threshold,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            ),
-            promotion_percentage: FloatParam::new(
-                "Promotion Percentage",
-                val.promotion_percentage,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            ),
-            random_percentage: FloatParam::new(
-                "Random Percentage",
-                val.random_percentage,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            ),
-            max_attempts: IntParam::new(
-                "Max Attempts",
-                val.max_attempts as i32,
-                IntRange::Linear { min: 1, max: 10000 },
-            ),
-        }
-    }
-}
-
-impl Args {
-    pub(crate) fn total_samples(&self) -> usize {
-        (self.sim_time * 60.0 * self.sample_rate) as usize
-    }
-
-    pub(crate) fn max_iterations(&self) -> usize {
-        self.total_samples() / self.block_size
-    }
-
-    pub(crate) fn samples_per_minute(&self) -> usize {
-        (60.0 * self.sample_rate) as usize
-    }
-
-    pub(crate) fn print_header(&self) {
-        println!("\n=== BGProcessor Convergence Test ===\n");
-        println!("Sample Rate: {} Hz", self.sample_rate);
-        println!("Block Size: {} samples", self.block_size);
-        println!("Aux Channels: {}", self.num_aux_channels);
-        println!("Simulation Time: {} minutes", self.sim_time);
-        println!("Total Samples: {}", self.total_samples());
-        println!("Max Iterations: {}", self.max_iterations());
-    }
-}
-
-/// Test state tracking
-struct TestState {
-    best_scores: Vec<f32>,
-    best_chains: Vec<FilterChain>,
-    target_filter_processor: FilterProcessor,
-    audio_buffer: Buffer<'static>,
-    #[allow(dead_code)] // Owns memory for audio_buffer
-    audio_channel_storage: Vec<Box<[f32]>>,
-    aux_buffer: AuxiliaryBuffers<'static>,
-    #[allow(dead_code)] // Owns memory for aux_buffer
-    aux_buffer_storage: Vec<Buffer<'static>>,
-    aux_channel_storage: Vec<Box<[f32]>>,
-    samples_processed: usize,
-    minutes_elapsed: usize,
-    test_start_time: Instant,
-    minute_start_time: Instant,
-}
-
-impl TestState {
-    fn new(args: &Args, target_designs: &[FilterDesign]) -> Self {
-        let mut target_filter_processor = FilterProcessor::new(args.num_aux_channels);
-        target_filter_processor
-            .update_chain(FilterChain::new_from_filters(target_designs.to_vec()));
-
-        // Create audio channel storage for main audio buffer
-        let mut audio_channel_storage: Vec<Box<[f32]>> = (0..args.num_main_channels)
-            .map(|_| vec![0.0; args.block_size].into_boxed_slice())
-            .collect();
-
-        let mut audio_buffer: Buffer<'static> = Buffer::default();
-        unsafe {
-            audio_buffer.set_slices(args.block_size, |output_slices| {
-                output_slices.clear();
-                for channel in &mut audio_channel_storage {
-                    let slice: &mut [f32] = channel.as_mut();
-                    // SAFETY: `slice` lives for the entire lifetime of `audio_channel_storage`
-                    // and `audio_buffer` is declared before it in the struct, ensuring the
-                    // buffer is dropped before the backing storage.
-                    output_slices.push(mem::transmute::<&mut [f32], &'static mut [f32]>(slice));
-                }
-            });
-        }
-
-        // Create aux channel storage for auxiliary inputs
-        let mut aux_channel_storage: Vec<Box<[f32]>> = (0..args.num_aux_channels)
-            .map(|_| vec![0.0; args.block_size].into_boxed_slice())
-            .collect();
-
-        let mut aux_input_buffer: Buffer<'static> = Buffer::default();
-        unsafe {
-            aux_input_buffer.set_slices(args.block_size, |output_slices| {
-                output_slices.clear();
-                for channel in &mut aux_channel_storage {
-                    let slice: &mut [f32] = channel.as_mut();
-                    // SAFETY: `slice` lives for the entire lifetime of `aux_channel_storage`
-                    output_slices.push(mem::transmute::<&mut [f32], &'static mut [f32]>(slice));
-                }
-            });
-        }
-
-        let mut aux_buffer_storage = vec![aux_input_buffer];
-
-        let aux_buffer = unsafe {
-            AuxiliaryBuffers {
-                inputs: mem::transmute::<&mut [Buffer<'static>], &'static mut [Buffer<'static>]>(
-                    aux_buffer_storage.as_mut_slice(),
-                ),
-                outputs: &mut [],
-            }
-        };
-
-        Self {
-            best_scores: Vec::new(),
-            best_chains: Vec::new(),
-            target_filter_processor,
-            audio_buffer,
-            audio_channel_storage,
-            aux_buffer,
-            aux_buffer_storage,
-            aux_channel_storage,
-            samples_processed: 0,
-            minutes_elapsed: 0,
-            test_start_time: Instant::now(),
-            minute_start_time: Instant::now(),
-        }
-    }
 }
 
 /// Setup `RtProcessor` and `BGProcessor`
@@ -399,12 +180,18 @@ fn create_random_target_filters(sample_rate: f32, num_filters: usize) -> Vec<Fil
 }
 
 /// Process incoming messages from `RTProcessor` and UI
-fn process_messages(ui_rx: &mpsc::Receiver<UiCmd>, state: &mut TestState) {
+fn process_messages(ui_rx: &mpsc::Receiver<UiCmd>, state: &mut TestState, args: &Args) {
     // Check for UI messages (including NewBestChain with scores)
     while let Ok(ui_cmd) = ui_rx.try_recv() {
         match ui_cmd {
             UiCmd::BestChain { chain, score, .. } => {
                 state.best_scores.push(score);
+                assert!(
+                    score < args.max_difference,
+                    "score: {:.2} max_difference: {:.2}",
+                    score,
+                    args.max_difference
+                );
                 state.best_chains.push(chain);
                 println!(
                     "  >>> Generation complete! Best score: {:.6} (total generations: {})",

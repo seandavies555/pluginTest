@@ -330,14 +330,13 @@ fn setup_test(args: &Args) -> (BGProcessor, RTProcessor, mpsc::Receiver<UiCmd>) 
     );
 
     // Manually instantiate RTProcessor without spawning background thread
-    let rt_processor = RTProcessor {
-        _handle: None, // No background thread
-        rx: audio_processor_rx,
+    let rt_processor = RTProcessor::new_no_thread(
+        audio_processor_rx,
         bg_tx,
-        filter_processor: FilterProcessor::new(args.num_main_channels),
-        fs: args.sample_rate,
-        counter: 0,
-    };
+        FilterProcessor::new(args.num_main_channels),
+        args.sample_rate,
+        0,
+    );
 
     println!("RTProcessor and BGProcessor created successfully\n");
 

@@ -22,22 +22,21 @@ pub enum AudioProcessorCmd {
 }
 
 pub struct RTProcessor {
-    #[allow(clippy::pub_underscore_fields)]
-    pub _handle: Option<JoinHandle<()>>,
+    _handle: Option<JoinHandle<()>>,
 
-    pub rx: mpsc::Receiver<AudioProcessorCmd>,
+    rx: mpsc::Receiver<AudioProcessorCmd>,
 
-    pub bg_tx: triple_buffer::Input<AudioToBg>,
+    bg_tx: triple_buffer::Input<AudioToBg>,
 
-    pub filter_processor: FilterProcessor,
+    filter_processor: FilterProcessor,
 
-    pub fs: f32,
+    fs: f32,
 
-    pub counter: usize,
+    counter: usize,
 }
 
 impl RTProcessor {
-    pub fn new(
+    pub(crate) fn new(
         audio_io_layout: AudioIOLayout,
         buffer_config: BufferConfig,
         ui_tx: mpsc::Sender<UiCmd>,
@@ -97,6 +96,16 @@ impl RTProcessor {
             bg_tx,
             counter: 0,
         }
+    }
+
+    pub fn new_no_thread(
+        rx: mpsc::Receiver<AudioProcessorCmd>,
+        bg_tx: triple_buffer::Input<AudioToBg>,
+        filter_processor: FilterProcessor,
+        fs: f32,
+        counter: usize,
+    ) -> Self {
+        Self { _handle: None, rx, bg_tx, filter_processor, fs, counter }
     }
 
     /// Supply audio to the audio processor.

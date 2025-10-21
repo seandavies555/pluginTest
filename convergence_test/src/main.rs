@@ -51,7 +51,8 @@ fn main() {
 
         // Step 2: Call supply_audio on RTProcessor
         // This will apply the evolved filter chain and send data to BGProcessor
-        rt_processor.supply_audio(&mut state.audio_buffer, &mut state.aux_buffer);
+        // Process the new data in BGProcessor.
+        the_real_stuff(&mut state, &mut rt_processor, &mut bg_processor);
 
         // Step 3: Mono the audio and copy to aux buffer for next iteration
         // Convert stereo/multi-channel audio to mono and store in aux channels
@@ -61,10 +62,6 @@ fn main() {
         // Note: We need to apply the filter to a Buffer, not aux_channel_storage directly
         // The aux_buffer.inputs[0] already points to aux_channel_storage, so we apply to it
         apply_target_filters_to_aux(&mut state);
-
-        if bg_processor.updated_audio_available() {
-            bg_processor.handle_new_audio();
-        }
 
         process_messages(&ui_rx, &mut state);
 
@@ -420,6 +417,18 @@ fn process_messages(ui_rx: &mpsc::Receiver<UiCmd>, state: &mut TestState) {
                 // Transfer function data, not needed for this test
             }
         }
+    }
+}
+
+fn the_real_stuff(
+    state: &mut TestState,
+    rt_processor: &mut RTProcessor,
+    bg_processor: &mut BGProcessor,
+) {
+    rt_processor.supply_audio(&mut state.audio_buffer, &mut state.aux_buffer);
+
+    if bg_processor.updated_audio_available() {
+        bg_processor.handle_new_audio();
     }
 }
 

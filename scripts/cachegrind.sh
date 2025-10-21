@@ -13,8 +13,4 @@ cargo build -p convergence_test --profile release-symbols
 
 valgrind --tool=cachegrind --cachegrind-out-file=cachegrind.out.1 --cache-sim=yes --branch-sim=yes ./target/release-symbols/convergence_test --sim-time 10 --fixed-filters --fixed-seed
 
-
-
-
-
 cg_annotate cachegrind.out.1 > output.txt

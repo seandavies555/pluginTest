@@ -1,0 +1,48 @@
+on:
+  workflow_dispatch:
+
+name: Create and Bundle
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-all-crates: true
+          cache-on-failure: true
+
+      - name: Cache xwin
+        uses: actions/cache@v4
+        with:
+          path: .xwin-cache
+          key: xwin-cache
+
+      - name: apt update
+        run: sudo apt update
+
+      - name: Read apt packages
+        id: apt-packages
+        run: echo "packages=$(cat apt-packages.txt | tr '\n' ' ')" >> $GITHUB_OUTPUT
+
+      - name: Cache/install apt packages
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: ${{ steps.apt-packages.outputs.packages }}
+          version: 1.0
+
+      - name: Install Cargo Deps
+        run: ./scripts/cargo-deps.sh
+
+      - name: Make Windows VST3 (has to go first to build the UI)
+        run: ./scripts/build-windows.sh
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundled
+          path: target/bundled
+          retention-days: 1

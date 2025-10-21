@@ -1,4 +1,4 @@
-mod filter_processor;
+pub mod filter_processor;
 
 use crate::AudaiParams;
 use crate::bg_thread::{AudioToBg, BGProcessor};
@@ -22,7 +22,7 @@ pub enum AudioProcessorCmd {
 }
 
 pub struct RTProcessor {
-    _handle: JoinHandle<()>,
+    _handle: Option<JoinHandle<()>>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
@@ -36,7 +36,7 @@ pub struct RTProcessor {
 }
 
 impl RTProcessor {
-    pub fn new(
+    pub(crate) fn new(
         audio_io_layout: AudioIOLayout,
         buffer_config: BufferConfig,
         ui_tx: mpsc::Sender<UiCmd>,
@@ -89,7 +89,7 @@ impl RTProcessor {
         });
 
         Self {
-            _handle: handle,
+            _handle: Some(handle),
             rx: audio_processor_rx,
             filter_processor: FilterProcessor::new(num_channels),
             fs: buffer_config.sample_rate,
@@ -98,13 +98,25 @@ impl RTProcessor {
         }
     }
 
+    pub fn new_no_thread(
+        rx: mpsc::Receiver<AudioProcessorCmd>,
+        bg_tx: triple_buffer::Input<AudioToBg>,
+        filter_processor: FilterProcessor,
+        fs: f32,
+        counter: usize,
+    ) -> Self {
+        Self { _handle: None, rx, bg_tx, filter_processor, fs, counter }
+    }
+
     /// Supply audio to the audio processor.
     pub fn supply_audio(&mut self, audio: &mut Buffer, aux_inputs: &mut AuxiliaryBuffers) {
         let start = Instant::now();
 
         let deadline_us = 1000.0 * 1000.0 * audio.samples() as f32 / self.fs;
 
-        if self._handle.is_finished() {
+        if let Some(handle) = self._handle.as_ref()
+            && handle.is_finished()
+        {
             nih_log!("other thread has stopped");
         }
 

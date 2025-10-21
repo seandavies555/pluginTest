@@ -2,7 +2,7 @@ use nih_plug::prelude::*;
 use rust_dsp::filter::chain::{FilterChain, FilterChainTaps};
 
 /// Manages filter chains and their state across audio channels
-pub(crate) struct FilterProcessor {
+pub struct FilterProcessor {
     /// Filter chain taps for each audio channel
     channel_taps: Vec<FilterChainTaps>,
 

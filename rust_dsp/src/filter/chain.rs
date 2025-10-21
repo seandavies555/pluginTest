@@ -1,6 +1,6 @@
 use crate::FreqValue;
-use crate::filter::FilterTaps;
-use crate::filter::filter_design::FilterDesign;
+use crate::filter::design::FilterDesign;
+use crate::filter::taps::FilterTaps;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

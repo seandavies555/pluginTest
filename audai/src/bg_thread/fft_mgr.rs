@@ -1,7 +1,7 @@
 use nih_plug::nih_log;
 use realfft::num_complex::{Complex32, ComplexFloat};
 use realfft::{RealFftPlanner, RealToComplex};
-use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN};
+use rust_dsp::filter::design::{FC_MAX, FC_MIN};
 use rust_dsp::{FreqValue, TWO_PI, linear_to_dbfs};
 use std::sync::Arc;
 

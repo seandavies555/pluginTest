@@ -2,7 +2,7 @@ use crate::args::Args;
 use audai::rt_thread::filter_processor::FilterProcessor;
 use nih_plug::prelude::{AuxiliaryBuffers, Buffer};
 use rust_dsp::filter::chain::FilterChain;
-use rust_dsp::filter::filter_design::FilterDesign;
+use rust_dsp::filter::design::FilterDesign;
 use std::mem;
 use std::time::Instant;
 

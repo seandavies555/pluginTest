@@ -8,7 +8,7 @@ use clap::Parser;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rust_dsp::filter::chain::FilterChain;
-use rust_dsp::filter::filter_design::{FilterDesign, FilterType};
+use rust_dsp::filter::design::{FilterDesign, FilterType};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;

@@ -226,7 +226,7 @@ impl FilterDesign {
 #[cfg(test)]
 mod test {
     use super::FilterDesign;
-    use crate::filter::filter_design::{FC_MAX, FC_MIN};
+    use crate::filter::design::{FC_MAX, FC_MIN};
 
     #[test]
     fn test_freqs() {

@@ -7,7 +7,7 @@ use nih_plug::nih_log;
 use rand::prelude::*;
 use rust_dsp::FreqValue;
 use rust_dsp::filter::chain::FilterChain;
-use rust_dsp::filter::filter_design::{FC_MAX, FC_MIN, FilterDesign};
+use rust_dsp::filter::design::{FC_MAX, FC_MIN, FilterDesign};
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::sync::mpsc::SendError;

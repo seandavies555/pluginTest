@@ -62,6 +62,7 @@ impl FftMgr {
         }
     }
 
+    // TODO make this accept something that makes it easier to get SIMD going,
     pub fn fft_with_smoothing(&mut self, values: circular_buffer::Iter<f32>) -> Vec<FreqValue> {
         self.apply_window(values);
 

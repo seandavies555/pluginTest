@@ -21,24 +21,25 @@ impl FilterProcessor {
         let num_filters = new_chain.filters.len();
 
         // Preserve existing taps if chain size matches, otherwise reinitialize
-        if self.need_to_reinitialise(num_filters) {
-            // TODO: fix allocation
-            // Reinitialize taps: one FilterChainTaps per channel
-            self.channel_taps = Vec::new();
-            for _ in 0..self.num_channels {
-                // TODO: fix allocation
-                self.channel_taps.push(FilterChainTaps::new(num_filters));
-            }
-        }
-        // If sizes match, keep existing taps to preserve filter state
+        self.check_initialisation(num_filters);
 
+        // If sizes match, keep existing taps to preserve filter state
         self.current_chain = Some(new_chain);
     }
 
-    fn need_to_reinitialise(&self, num_filters: usize) -> bool {
-        self.channel_taps.is_empty()
+    fn check_initialisation(&mut self, num_filters: usize) {
+        let initialisation_needed = self.channel_taps.is_empty()
             || self.channel_taps[0].taps.len() != num_filters
-            || self.channel_taps.len() != self.num_channels
+            || self.channel_taps.len() != self.num_channels;
+
+        if initialisation_needed {
+            nih_log!("need to reinitialise FilterProcessor");
+
+            self.channel_taps = Vec::new();
+            for _ in 0..self.num_channels {
+                self.channel_taps.push(FilterChainTaps::new(num_filters));
+            }
+        }
     }
 
     /// Apply the current filter chain to the audio buffer

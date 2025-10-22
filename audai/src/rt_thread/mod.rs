@@ -138,14 +138,13 @@ impl RTProcessor {
 
         let time_after_handling_commands = start.elapsed();
         if time_after_handling_commands.as_micros() as f32 > deadline_us {
-            // TODO: fix allocation - nih_log! may allocate for formatting
-            nih_log!(
+            nih_dbg!(
                 "missed deadline of {:.0}, took {}",
                 deadline_us,
                 time_after_handling_commands.as_micros()
             );
-            // TODO: fix allocation - nih_log! may allocate for formatting
-            nih_log!(
+
+            nih_dbg!(
                 "after sending {}, after applying {}",
                 time_after_sending_audio.as_micros(),
                 time_after_applying_filters.as_micros(),

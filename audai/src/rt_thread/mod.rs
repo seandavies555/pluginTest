@@ -22,7 +22,7 @@ pub enum AudioProcessorCmd {
 }
 
 pub struct RTProcessor {
-    _handle: Option<JoinHandle<()>>,
+    bg_handle: Option<JoinHandle<()>>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
@@ -89,7 +89,7 @@ impl RTProcessor {
         });
 
         Self {
-            _handle: Some(handle),
+            bg_handle: Some(handle),
             rx: audio_processor_rx,
             filter_processor: FilterProcessor::new(num_channels),
             fs: buffer_config.sample_rate,
@@ -105,7 +105,7 @@ impl RTProcessor {
         fs: f32,
         counter: usize,
     ) -> Self {
-        Self { _handle: None, rx, bg_tx, filter_processor, fs, counter }
+        Self { bg_handle: None, rx, bg_tx, filter_processor, fs, counter }
     }
 
     /// Supply audio to the audio processor.
@@ -114,7 +114,7 @@ impl RTProcessor {
 
         let deadline_us = 1000.0 * 1000.0 * audio.samples() as f32 / self.fs;
 
-        if let Some(handle) = self._handle.as_ref()
+        if let Some(handle) = self.bg_handle.as_ref()
             && handle.is_finished()
         {
             nih_log!("other thread has stopped");
@@ -138,14 +138,13 @@ impl RTProcessor {
 
         let time_after_handling_commands = start.elapsed();
         if time_after_handling_commands.as_micros() as f32 > deadline_us {
-            // TODO: fix allocation - nih_log! may allocate for formatting
-            nih_log!(
+            nih_dbg!(
                 "missed deadline of {:.0}, took {}",
                 deadline_us,
                 time_after_handling_commands.as_micros()
             );
-            // TODO: fix allocation - nih_log! may allocate for formatting
-            nih_log!(
+
+            nih_dbg!(
                 "after sending {}, after applying {}",
                 time_after_sending_audio.as_micros(),
                 time_after_applying_filters.as_micros(),

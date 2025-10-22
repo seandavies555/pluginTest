@@ -56,7 +56,6 @@ pub struct FilterChainTaps {
 impl FilterChainTaps {
     /// Create a new filter chain with the specified number of filters
     pub fn new(num_filters: usize) -> Self {
-        // TODO: fix allocation
         Self { taps: vec![FilterTaps::new(); num_filters] }
     }
 

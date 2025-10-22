@@ -74,9 +74,9 @@ impl FilterMgr {
         settings: FilterMgrSettings,
     ) -> Self {
         let mut mgr = Self {
-            chain_pool: Default::default(),
+            chain_pool: IndexMap::default(),
             current_chain: None,
-            current_population_scores: Default::default(),
+            current_population_scores: HashMap::default(),
             fs,
             audio_processor_tx,
             ui_tx,
@@ -94,9 +94,9 @@ impl FilterMgr {
     }
 
     pub(crate) fn generate_initial_filters(&mut self) {
-        self.chain_pool = Default::default();
+        self.chain_pool = IndexMap::default();
 
-        self.current_population_scores = Default::default();
+        self.current_population_scores = HashMap::default();
 
         while self.chain_pool.len() < self.settings.chains_per_generation {
             let mut chain_filters = Vec::new();

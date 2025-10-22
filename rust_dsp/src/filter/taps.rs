@@ -1,9 +1,6 @@
 use crate::filter::design::FilterDesign;
 use serde::{Deserialize, Serialize};
 
-// TODO: Performance optimization - copy filter coefficients (b0, b1, b2, a1, a2) directly into
-// FilterTaps to eliminate pointer chasing through FilterDesign reference on every sample.
-// Update coefficients when filter design changes rather than dereferencing on every sample.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct FilterTaps {
     x1: f32,

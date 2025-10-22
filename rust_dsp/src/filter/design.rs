@@ -60,11 +60,11 @@ impl FilterDesign {
         let normalised_freq = freq / self.sample_rate;
 
         let poles = self.a0 * Complex::new(0.0, 0.0 * normalised_freq * TWO_PI).exp()
-            + self.a1 * Complex::new(0.0, -1.0 * normalised_freq * TWO_PI).exp()
+            + self.a1 * Complex::new(0.0, -normalised_freq * TWO_PI).exp()
             + self.a2 * Complex::new(0.0, -2.0 * normalised_freq * TWO_PI).exp();
 
         let zeros = self.b0 * Complex::new(0.0, 0.0 * normalised_freq * TWO_PI).exp()
-            + self.b1 * Complex::new(0.0, -1.0 * normalised_freq * TWO_PI).exp()
+            + self.b1 * Complex::new(0.0, -normalised_freq * TWO_PI).exp()
             + self.b2 * Complex::new(0.0, -2.0 * normalised_freq * TWO_PI).exp();
 
         let res = zeros.fdiv(poles);

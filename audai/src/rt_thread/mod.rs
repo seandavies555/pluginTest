@@ -22,7 +22,7 @@ pub enum AudioProcessorCmd {
 }
 
 pub struct RTProcessor {
-    _handle: Option<JoinHandle<()>>,
+    bg_handle: Option<JoinHandle<()>>,
 
     rx: mpsc::Receiver<AudioProcessorCmd>,
 
@@ -89,7 +89,7 @@ impl RTProcessor {
         });
 
         Self {
-            _handle: Some(handle),
+            bg_handle: Some(handle),
             rx: audio_processor_rx,
             filter_processor: FilterProcessor::new(num_channels),
             fs: buffer_config.sample_rate,
@@ -105,7 +105,7 @@ impl RTProcessor {
         fs: f32,
         counter: usize,
     ) -> Self {
-        Self { _handle: None, rx, bg_tx, filter_processor, fs, counter }
+        Self { bg_handle: None, rx, bg_tx, filter_processor, fs, counter }
     }
 
     /// Supply audio to the audio processor.
@@ -114,7 +114,7 @@ impl RTProcessor {
 
         let deadline_us = 1000.0 * 1000.0 * audio.samples() as f32 / self.fs;
 
-        if let Some(handle) = self._handle.as_ref()
+        if let Some(handle) = self.bg_handle.as_ref()
             && handle.is_finished()
         {
             nih_log!("other thread has stopped");

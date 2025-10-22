@@ -1,6 +1,6 @@
 use crate::AudaiParams;
 use nih_plug::prelude::*;
-use nih_plug_webview::*;
+use nih_plug_webview::{HTMLSource, Key, WebViewEditor};
 use parking_lot::Mutex;
 use rust_dsp::FreqValue;
 use rust_dsp::filter::chain::FilterChain;

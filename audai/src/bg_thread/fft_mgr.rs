@@ -13,16 +13,12 @@ const OCT_FRAC: f32 = 1.0 / SMOOTH_FFT_POINTS_PER_OCTAVE;
 
 pub struct FftMgr {
     _planner: RealFftPlanner<f32>,
-
     planned_fft: Arc<dyn RealToComplex<f32>>,
-
     windowed_values: Vec<f32>,
-
     spectrum: Vec<Complex32>,
     scratch_vec: Vec<Complex32>,
-
     precompute_window: Vec<f32>,
-
+    fft_mag: Vec<f32>,
     frequencies: Vec<f32>,
 }
 
@@ -35,12 +31,14 @@ impl FftMgr {
         let windowed_values = planned_fft.make_input_vec();
         let scratch_vec = planned_fft.make_scratch_vec();
         let mut frequencies = Vec::with_capacity(spectrum.len());
+        let mut fft_mag = Vec::new();
 
         // Precalculate the frequencies.
         let freq_increment = (fs / 2.0) / (spectrum.len() - 1) as f32;
         for i in 0..spectrum.len() {
             let freq = freq_increment * i as f32;
             frequencies.push(freq);
+            fft_mag.push(0.0);
         }
 
         let mut precompute_window = Vec::new();
@@ -55,8 +53,8 @@ impl FftMgr {
             windowed_values,
             spectrum,
             scratch_vec,
-
             frequencies,
+            fft_mag,
             precompute_window,
         }
     }
@@ -71,12 +69,21 @@ impl FftMgr {
         ) {
             nih_log!("error in fft process {:?}", e);
         }
+
+        self.take_abs_of_spectrum();
+
         self.smoothen_audio()
     }
 
     fn apply_window(&mut self, values: circular_buffer::Iter<f32>) {
         for (i, value) in values.enumerate() {
             self.windowed_values[i] = value * self.precompute_window[i];
+        }
+    }
+
+    fn take_abs_of_spectrum(&mut self) {
+        for (i, value) in self.spectrum.iter().enumerate() {
+            self.fft_mag[i] = value.abs();
         }
     }
 
@@ -106,7 +113,7 @@ impl FftMgr {
             }
             // only count the value if its in the range we care about.
             if freq > lower_edge {
-                running_total += self.spectrum[value_index].abs();
+                running_total += self.fft_mag[value_index];
             }
             // increment the index.
             value_index += 1;

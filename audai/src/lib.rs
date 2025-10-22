@@ -1,3 +1,4 @@
+#![feature(portable_simd)]
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
 use parking_lot::Mutex;

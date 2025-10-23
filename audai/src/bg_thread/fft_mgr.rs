@@ -3,6 +3,7 @@ use realfft::num_complex::{Complex32, ComplexFloat};
 use realfft::{RealFftPlanner, RealToComplex};
 use rust_dsp::filter::design::{FC_MAX, FC_MIN};
 use rust_dsp::{FreqValue, TWO_PI, linear_to_dbfs};
+use std::simd::{StdFloat, f32x8};
 use std::sync::Arc;
 
 pub const FFT_SIZE: usize = 16384 * 8;
@@ -11,6 +12,8 @@ const SMOOTH_FFT_POINTS_PER_OCTAVE: f32 = 12.0;
 
 const OCT_FRAC: f32 = 1.0 / SMOOTH_FFT_POINTS_PER_OCTAVE;
 
+// Alignment necessary for simd processing
+#[repr(align(256))]
 pub struct FftMgr {
     _planner: RealFftPlanner<f32>,
     planned_fft: Arc<dyn RealToComplex<f32>>,
@@ -59,6 +62,7 @@ impl FftMgr {
         }
     }
 
+    // TODO make this accept something that makes it easier to get SIMD going,
     pub fn fft_with_smoothing(&mut self, values: circular_buffer::Iter<f32>) -> Vec<FreqValue> {
         self.apply_window(values);
 
@@ -82,8 +86,33 @@ impl FftMgr {
     }
 
     fn take_abs_of_spectrum(&mut self) {
-        for (i, value) in self.spectrum.iter().enumerate() {
-            self.fft_mag[i] = value.abs();
+        let simd_width = 8;
+        for i in 0..(self.spectrum.len() / simd_width) {
+            let increment = simd_width * i;
+
+            let real = f32x8::from_array([
+                self.spectrum[increment].re(),
+                self.spectrum[increment + 1].re(),
+                self.spectrum[increment + 2].re(),
+                self.spectrum[increment + 3].re(),
+                self.spectrum[increment + 4].re(),
+                self.spectrum[increment + 5].re(),
+                self.spectrum[increment + 6].re(),
+                self.spectrum[increment + 7].re(),
+            ]);
+            let im = f32x8::from_array([
+                self.spectrum[increment].im(),
+                self.spectrum[increment + 1].im(),
+                self.spectrum[increment + 2].im(),
+                self.spectrum[increment + 3].im(),
+                self.spectrum[increment + 4].im(),
+                self.spectrum[increment + 5].im(),
+                self.spectrum[increment + 6].im(),
+                self.spectrum[increment + 7].im(),
+            ]);
+
+            let abs = (real * real + im * im).sqrt();
+            abs.copy_to_slice(&mut self.fft_mag[increment..increment + simd_width]);
         }
     }
 

@@ -1,3 +1,4 @@
+use crate::bg_thread::BUFFER_SIZE;
 use nih_plug::nih_log;
 use realfft::num_complex::{Complex32, ComplexFloat};
 use realfft::{RealFftPlanner, RealToComplex};
@@ -62,8 +63,7 @@ impl FftMgr {
         }
     }
 
-    // TODO make this accept something that makes it easier to get SIMD going,
-    pub fn fft_with_smoothing(&mut self, values: circular_buffer::Iter<f32>) -> Vec<FreqValue> {
+    pub fn fft_with_smoothing(&mut self, values: (&[f32], &[f32])) -> Vec<FreqValue> {
         self.apply_window(values);
 
         if let Err(e) = self.planned_fft.process_with_scratch(
@@ -79,9 +79,22 @@ impl FftMgr {
         self.smoothen_audio()
     }
 
-    fn apply_window(&mut self, values: circular_buffer::Iter<f32>) {
-        for (i, value) in values.enumerate() {
-            self.windowed_values[i] = value * self.precompute_window[i];
+    fn apply_window(&mut self, values: (&[f32], &[f32])) {
+        let (first, second) = values;
+
+        let start = BUFFER_SIZE - FFT_SIZE;
+
+        let values_from_first = if first.len() > start { first.len() - start } else { 0 };
+
+        let values_from_second = FFT_SIZE - values_from_first;
+
+        for i in 0..values_from_first {
+            self.windowed_values[i] = self.precompute_window[i] * first[start + i];
+        }
+
+        for (i, value) in second.iter().enumerate().take(values_from_second) {
+            let index = i + values_from_first;
+            self.windowed_values[index] = self.precompute_window[index] * value;
         }
     }
 
@@ -169,15 +182,15 @@ mod tests {
         let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
 
         // Generate sine wave test signal
-        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
-        for i in 0..FFT_SIZE {
+        let mut buffer = CircularBuffer::<BUFFER_SIZE, f32>::boxed();
+        for i in 0..BUFFER_SIZE {
             let phase = TWO_PI * TEST_FREQUENCY * (i as f32) / SAMPLE_RATE;
             let sample = AMPLITUDE * phase.sin();
             buffer.push_back(sample);
         }
 
         // Run FFT with smoothing
-        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+        let result = fft_mgr.fft_with_smoothing(buffer.as_slices());
 
         // Validate results
         assert!(!result.is_empty(), "FFT result should not be empty");
@@ -223,14 +236,14 @@ mod tests {
         let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
 
         // Generate low frequency sine wave
-        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
-        for i in 0..FFT_SIZE {
+        let mut buffer = CircularBuffer::<BUFFER_SIZE, f32>::boxed();
+        for i in 0..BUFFER_SIZE {
             let phase = TWO_PI * TEST_FREQUENCY * (i as f32) / SAMPLE_RATE;
             let sample = AMPLITUDE * phase.sin();
             buffer.push_back(sample);
         }
 
-        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+        let result = fft_mgr.fft_with_smoothing(buffer.as_slices());
 
         assert!(!result.is_empty(), "FFT result should not be empty");
 
@@ -271,12 +284,12 @@ mod tests {
         let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
 
         // Generate silence
-        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
-        for _ in 0..FFT_SIZE {
+        let mut buffer = CircularBuffer::<BUFFER_SIZE, f32>::boxed();
+        for _ in 0..BUFFER_SIZE {
             buffer.push_back(0.0);
         }
 
-        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+        let result = fft_mgr.fft_with_smoothing(buffer.as_slices());
 
         let mut max_magnitude = f32::NEG_INFINITY;
 
@@ -311,14 +324,14 @@ mod tests {
         let mut fft_mgr = FftMgr::new(SAMPLE_RATE);
 
         // Generate low frequency sine wave
-        let mut buffer = CircularBuffer::<FFT_SIZE, f32>::new();
-        for i in 0..FFT_SIZE {
+        let mut buffer = CircularBuffer::<BUFFER_SIZE, f32>::boxed();
+        for i in 0..BUFFER_SIZE {
             let phase = TWO_PI * TEST_FREQUENCY * (i as f32) / SAMPLE_RATE;
             let sample = AMPLITUDE * phase.sin();
             buffer.push_back(sample);
         }
 
-        let result = fft_mgr.fft_with_smoothing(buffer.iter());
+        let result = fft_mgr.fft_with_smoothing(buffer.as_slices());
 
         assert!(!result.is_empty(), "FFT result should not be empty");
 

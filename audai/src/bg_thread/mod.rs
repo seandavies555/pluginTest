@@ -194,16 +194,11 @@ impl BGProcessor {
 
         // Get the spectrums for each aux channel.
         for aux_buffer in &self.aux_circular_buffers {
-            aux_spectrums.push(
-                self.fft_zone
-                    .fft_with_smoothing(aux_buffer.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE)),
-            );
+            aux_spectrums.push(self.fft_zone.fft_with_smoothing(aux_buffer.as_slices()));
         }
 
         // Get the spectrum for the reference audio.
-        let ref_spectrum = self.fft_zone.fft_with_smoothing(
-            self.ref_audio_mono_buffer.range((BUFFER_SIZE - FFT_SIZE)..BUFFER_SIZE),
-        );
+        let ref_spectrum = self.fft_zone.fft_with_smoothing(self.ref_audio_mono_buffer.as_slices());
 
         // Match the average levels of the reference and aux spectrums.
         level_match(&ref_spectrum, &mut aux_spectrums);

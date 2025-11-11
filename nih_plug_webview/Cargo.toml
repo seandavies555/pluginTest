@@ -17,5 +17,6 @@ serde_json = { workspace = true }
 wry = { workspace = true }
 baseview = { workspace = true }
 raw-window-handle = { workspace = true }
+raw-window-handle-05 = { workspace = true }
 crossbeam = { workspace = true }
 keyboard-types = { workspace = true }

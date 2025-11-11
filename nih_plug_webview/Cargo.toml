@@ -7,6 +7,9 @@ license = "ISC"
 
 description = "An adapter to use webview GUIs with NIH-plug"
 
+[lints]
+workspace = true
+
 [dependencies]
 nih_plug = { workspace = true }
 parking_lot = { workspace = true }

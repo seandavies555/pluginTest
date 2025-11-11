@@ -7,6 +7,6 @@ set -euf -o pipefail
 # http://www.binaryphile.com/bash/2020/01/12/determining-the-location-of-your-script-in-bash.html
 here=$(cd "$(dirname "$BASH_SOURCE")"; cd -P "$(dirname "$(readlink "$BASH_SOURCE" || echo .)")"; pwd)
 
-npm install --prefix "${here}/../audai/ui"
-npm run build --prefix "${here}/../audai/ui"
+bash $here/build-ui.sh
+
 cargo xtask bundle audai 

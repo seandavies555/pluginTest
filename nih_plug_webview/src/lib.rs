@@ -51,11 +51,13 @@ impl WebViewEditor {
         }
     }
 
+    #[must_use]
     pub fn with_background_color(mut self, background_color: (u8, u8, u8, u8)) -> Self {
         self.background_color = background_color;
         self
     }
 
+    #[must_use]
     pub fn with_custom_protocol<F>(mut self, name: String, handler: F) -> Self
     where F: Fn(&Request<Vec<u8>>) -> wry::Result<Response<Cow<'static, [u8]>>>
             + 'static
@@ -65,23 +67,27 @@ impl WebViewEditor {
         self
     }
 
+    #[must_use]
     pub fn with_event_loop<F>(mut self, handler: F) -> Self
     where F: Fn(&WindowHandler, ParamSetter, &mut baseview::Window) + 'static + Send + Sync {
         self.event_loop_handler = Arc::new(handler);
         self
     }
 
+    #[must_use]
     pub fn with_developer_mode(mut self, mode: bool) -> Self {
         self.developer_mode = mode;
         self
     }
 
+    #[must_use]
     pub fn with_keyboard_handler<F>(mut self, handler: F) -> Self
     where F: Fn(KeyboardEvent) -> bool + Send + Sync + 'static {
         self.keyboard_handler = Arc::new(handler);
         self
     }
 
+    #[must_use]
     pub fn with_mouse_handler<F>(mut self, handler: F) -> Self
     where F: Fn(MouseEvent) -> EventStatus + Send + Sync + 'static {
         self.mouse_handler = Arc::new(handler);
@@ -109,12 +115,12 @@ impl WindowHandler {
         window.resize(Size { width: width as f64, height: height as f64 });
     }
 
-    pub fn send_json(&self, json: Value) {
+    pub fn send_json(&self, json: &Value) {
         let json_str = json.to_string();
         let json_str_quoted =
             serde_json::to_string(&json_str).expect("Should not fail: the value is always string");
         self.webview
-            .evaluate_script(&format!("onPluginMessageInternal({});", json_str_quoted))
+            .evaluate_script(&format!("onPluginMessageInternal({json_str_quoted});"))
             .unwrap();
     }
 
@@ -139,7 +145,7 @@ impl baseview::WindowHandler for WindowHandler {
                 }
             }
             Event::Mouse(mouse_event) => (self.mouse_handler)(mouse_event),
-            _ => EventStatus::Ignored,
+            Event::Window(_) => EventStatus::Ignored,
         }
     }
 }
@@ -201,7 +207,7 @@ impl Editor for WebViewEditor {
                     if let Ok(json_value) = serde_json::from_str(&msg) {
                         let _ = events_sender.send(json_value);
                     } else {
-                        panic!("Invalid JSON from web view: {}.", msg);
+                        panic!("Invalid JSON from web view: {msg}.");
                     }
                 })
                 .with_background_color(background_color);
@@ -209,7 +215,7 @@ impl Editor for WebViewEditor {
             if let Some(custom_protocol) = custom_protocol.as_ref() {
                 let handler = custom_protocol.1.clone();
                 webview_builder = webview_builder
-                    .with_custom_protocol(custom_protocol.0.to_owned(), move |request| {
+                    .with_custom_protocol(custom_protocol.0.clone(), move |request| {
                         handler(&request).unwrap()
                     });
             }
@@ -224,7 +230,7 @@ impl Editor for WebViewEditor {
             WindowHandler {
                 context,
                 event_loop_handler,
-                webview: webview.unwrap_or_else(|e| panic!("Failed to construct webview. {}", e)),
+                webview: webview.unwrap_or_else(|e| panic!("Failed to construct webview. {e}")),
                 events_receiver,
                 keyboard_handler,
                 mouse_handler,

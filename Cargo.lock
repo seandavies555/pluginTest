@@ -179,7 +179,7 @@ checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
 [[package]]
 name = "baseview"
 version = "0.1.0"
-source = "git+https://github.com/RustAudio/baseview#3724a00c970a9cd10a3494fa3c37bca66d631bb7"
+source = "git+https://github.com/RustAudio/baseview?rev=101c86487fdb30054e5bc9e2337d4eba74e870ed#101c86487fdb30054e5bc9e2337d4eba74e870ed"
 dependencies = [
  "cocoa 0.24.1",
  "core-foundation",

@@ -34,7 +34,7 @@ unreadable_literal = "allow"
 
 [workspace.dependencies]
 anyhow = "1.0"
-baseview = { git = "https://github.com/RustAudio/baseview" }
+baseview = { git = "https://github.com/RustAudio/baseview", rev = "101c86487fdb30054e5bc9e2337d4eba74e870ed" }
 cargo_metadata = "0.18.1"
 circular-buffer = { version = "1.1.0" }
 crossbeam = "0.8.2"

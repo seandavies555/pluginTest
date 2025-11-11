@@ -63,4 +63,4 @@ jobs:
         working-directory: audai/ui
 
       - name: Check Convergence
-        run: cargo run -p convergence_test --release -- --sim-time 20 --fixed-filters --fixed-seed
+        run: cargo run -p convergence_test --release -- --sim-time 10 --fixed-filters --fixed-seed

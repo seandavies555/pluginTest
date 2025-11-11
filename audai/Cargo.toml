@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 circular-buffer.workspace = true
 indexmap.workspace = true
-nih_plug_webview.workspace = true
+nih_plug_webview = { path = "../nih_plug_webview" }
 nih_plug.workspace = true
 parking_lot.workspace = true
 rand.workspace = true

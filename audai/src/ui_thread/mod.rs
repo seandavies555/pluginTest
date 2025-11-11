@@ -53,30 +53,30 @@ pub(crate) fn create_editor(
                         ctx.resize(window, new_width, new_height);
                     }
                     Action::Init => {
-                        ctx.send_json(json!({
+                        ctx.send_json(&json!({
                             "type": "set_size",
                             "width": ctx.width.load(Ordering::Relaxed),
                             "height": ctx.height.load(Ordering::Relaxed)
                         }));
-                        ctx.send_json(json!({
+                        ctx.send_json(&json!({
                             "type": "bypass_state",
                             "bypassed": params.bypass.value()
                         }));
-                        ctx.send_json(json!({
+                        ctx.send_json(&json!({
                             "type": "pause_state",
                             "paused": params.paused.value()
                         }));
                     }
                     Action::SetBypass { bypassed } => {
                         setter.set_parameter(&params.bypass, bypassed);
-                        ctx.send_json(json!({
+                        ctx.send_json(&json!({
                             "type": "bypass_state",
                             "bypassed": bypassed
                         }));
                     }
                     Action::SetPause { paused } => {
                         setter.set_parameter(&params.paused, paused);
-                        ctx.send_json(json!({
+                        ctx.send_json(&json!({
                             "type": "pause_state",
                             "paused": paused
                         }));
@@ -106,7 +106,7 @@ pub(crate) fn create_editor(
                 let stf_points: Vec<(f32, f32)> =
                     stf.iter().map(|fv| (fv.freq, fv.magnitude)).collect();
 
-                ctx.send_json(json!({
+                ctx.send_json(&json!({
                     "type": "stf_data",
                     "points": stf_points
                 }));
@@ -136,7 +136,7 @@ pub(crate) fn create_editor(
                     })
                     .collect();
 
-                ctx.send_json(json!({
+                ctx.send_json(&json!({
                     "type": "best_chain",
                     "points": chain_points,
                     "diff": diff_points,

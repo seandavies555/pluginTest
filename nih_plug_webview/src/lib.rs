@@ -7,96 +7,9 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
-use wry::dpi::{LogicalPosition, LogicalSize};
 pub use wry::http;
 use wry::http::{Request, Response};
 use wry::{WebContext, WebView, WebViewBuilder};
-
-// Compatibility wrapper for raw-window-handle version mismatch between baseview (0.5) and wry (0.6)
-struct WindowWrapper<'a>(&'a Window<'a>);
-
-impl raw_window_handle::HasWindowHandle for WindowWrapper<'_> {
-    fn window_handle(
-        &self,
-    ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
-        use raw_window_handle::{RawWindowHandle, WindowHandle};
-        use raw_window_handle_05::HasRawWindowHandle;
-
-        // Get the raw handle from baseview using 0.5 API
-        let raw_05 = self.0.raw_window_handle();
-
-        // Convert to 0.6 API
-        let raw_06 = match raw_05 {
-            #[cfg(target_os = "linux")]
-            raw_window_handle_05::RawWindowHandle::Xlib(h) => {
-                RawWindowHandle::Xlib(raw_window_handle::XlibWindowHandle::new(h.window))
-            }
-            #[cfg(target_os = "linux")]
-            raw_window_handle_05::RawWindowHandle::Wayland(h) => {
-                let ptr = std::ptr::NonNull::new(h.surface.cast())
-                    .ok_or(raw_window_handle::HandleError::Unavailable)?;
-                RawWindowHandle::Wayland(raw_window_handle::WaylandWindowHandle::new(ptr))
-            }
-            #[cfg(target_os = "macos")]
-            raw_window_handle_05::RawWindowHandle::AppKit(h) => {
-                let ptr = std::ptr::NonNull::new(h.ns_view.cast())
-                    .ok_or(raw_window_handle::HandleError::Unavailable)?;
-                RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(ptr))
-            }
-            #[cfg(target_os = "windows")]
-            raw_window_handle_05::RawWindowHandle::Win32(h) => {
-                let nz = std::num::NonZeroIsize::new(h.hwnd as isize)
-                    .ok_or(raw_window_handle::HandleError::Unavailable)?;
-                RawWindowHandle::Win32(raw_window_handle::Win32WindowHandle::new(nz))
-            }
-            _ => return Err(raw_window_handle::HandleError::Unavailable),
-        };
-
-        Ok(unsafe { WindowHandle::borrow_raw(raw_06) })
-    }
-}
-
-impl raw_window_handle::HasDisplayHandle for WindowWrapper<'_> {
-    fn display_handle(
-        &self,
-    ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
-        use raw_window_handle::{DisplayHandle, RawDisplayHandle};
-        use raw_window_handle_05::HasRawDisplayHandle;
-
-        // Get the raw handle from baseview using 0.5 API
-        let raw_05 = self.0.raw_display_handle();
-
-        // Convert to 0.6 API
-        let raw_06 = match raw_05 {
-            #[cfg(target_os = "linux")]
-            raw_window_handle_05::RawDisplayHandle::Xlib(h) => {
-                let display = if h.display.is_null() {
-                    None
-                } else {
-                    std::ptr::NonNull::new(h.display.cast())
-                };
-                RawDisplayHandle::Xlib(raw_window_handle::XlibDisplayHandle::new(display, h.screen))
-            }
-            #[cfg(target_os = "linux")]
-            raw_window_handle_05::RawDisplayHandle::Wayland(h) => {
-                let ptr = std::ptr::NonNull::new(h.display.cast())
-                    .ok_or(raw_window_handle::HandleError::Unavailable)?;
-                RawDisplayHandle::Wayland(raw_window_handle::WaylandDisplayHandle::new(ptr))
-            }
-            #[cfg(target_os = "macos")]
-            raw_window_handle_05::RawDisplayHandle::AppKit(_) => {
-                RawDisplayHandle::AppKit(raw_window_handle::AppKitDisplayHandle::new())
-            }
-            #[cfg(target_os = "windows")]
-            raw_window_handle_05::RawDisplayHandle::Windows(_) => {
-                RawDisplayHandle::Windows(raw_window_handle::WindowsDisplayHandle::new())
-            }
-            _ => return Err(raw_window_handle::HandleError::Unavailable),
-        };
-
-        Ok(unsafe { DisplayHandle::borrow_raw(raw_06) })
-    }
-}
 
 type EventLoopHandler = dyn Fn(&WindowHandler, ParamSetter, &mut Window) + Send + Sync;
 type KeyboardHandler = dyn Fn(KeyboardEvent) -> bool + Send + Sync;
@@ -195,10 +108,7 @@ pub struct WindowHandler {
 
 impl WindowHandler {
     pub fn resize(&self, window: &mut baseview::Window, width: u32, height: u32) {
-        let _ = self.webview.set_bounds(wry::Rect {
-            position: LogicalPosition::new(0, 0).into(),
-            size: LogicalSize::new(width, height).into(),
-        });
+        self.webview.set_bounds(wry::Rect { x: 0, y: 0, width, height });
         self.width.store(width, Ordering::Relaxed);
         self.height.store(height, Ordering::Relaxed);
         self.context.request_resize();
@@ -282,21 +192,19 @@ impl Editor for WebViewEditor {
 
             let mut web_context = WebContext::new(Some(std::env::temp_dir()));
 
-            let mut webview_builder = WebViewBuilder::new_with_web_context(&mut web_context)
+            let mut webview_builder = WebViewBuilder::new_as_child(window)
                 .with_bounds(wry::Rect {
-                    position: LogicalPosition::new(0, 0).into(),
-                    size: LogicalSize::new(
-                        width.load(Ordering::Relaxed),
-                        height.load(Ordering::Relaxed),
-                    )
-                    .into(),
+                    x: 0,
+                    y: 0,
+                    width: width.load(Ordering::Relaxed),
+                    height: height.load(Ordering::Relaxed),
                 })
                 .with_accept_first_mouse(true)
                 .with_devtools(developer_mode)
+                .with_web_context(&mut web_context)
                 .with_initialization_script(include_str!("script.js"))
-                .with_ipc_handler(move |request: Request<String>| {
-                    let msg = request.body();
-                    if let Ok(json_value) = serde_json::from_str(msg) {
+                .with_ipc_handler(move |msg: String| {
+                    if let Ok(json_value) = serde_json::from_str(&msg) {
                         let _ = events_sender.send(json_value);
                     } else {
                         panic!("Invalid JSON from web view: {msg}.");
@@ -306,18 +214,18 @@ impl Editor for WebViewEditor {
 
             if let Some(custom_protocol) = custom_protocol.as_ref() {
                 let handler = custom_protocol.1.clone();
-                webview_builder = webview_builder.with_custom_protocol(
-                    custom_protocol.0.clone(),
-                    move |_webview_id, request| handler(&request).unwrap(),
-                );
+                webview_builder = webview_builder
+                    .with_custom_protocol(custom_protocol.0.clone(), move |request| {
+                        handler(&request).unwrap()
+                    });
             }
 
-            webview_builder = match source.as_ref() {
+            let webview = match source.as_ref() {
                 HTMLSource::String(html_str) => webview_builder.with_html(*html_str),
-                HTMLSource::URL(url) => webview_builder.with_url(*url),
-            };
-
-            let webview = webview_builder.build_as_child(&WindowWrapper(window));
+                HTMLSource::URL(url) => webview_builder.with_url(url),
+            }
+            .unwrap()
+            .build();
 
             WindowHandler {
                 context,

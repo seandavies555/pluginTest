@@ -47,8 +47,7 @@ num = { version = "0.4.3" }
 parking_lot = "0.12.4"
 rand = { version =  "0.9.1" }
 rand_distr = "0.5.1"
-raw-window-handle = "0.6"
-raw-window-handle-05 = { package = "raw-window-handle", version = "0.5" }
+raw-window-handle = "0.5"
 realfft = { version = "3.4.0" }
 reflink = { git = "https://github.com/nicokoch/reflink.git", rev = "e8d93b465f5d9ad340cd052b64bbc77b8ee107e2" }
 serde = { version = "1.0", features = ["derive"] }
@@ -56,4 +55,4 @@ serde_json = "1.0"
 toml = "0.8.2"
 triple_buffer = "8.1.1"
 uuid = { version = "1.16.0", features = ["v4", "serde"] }
-wry = { version = "0.53.5" }
+wry = { version = "0.35.1" }

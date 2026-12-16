@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, anyhow, bail};
 use audai_dsp::chain::StereoFilterChain;
 use audai_dsp::noise::PinkNoiseGenerator;
-use audai_engine::hardware::{DryRunHardwareSink, HardwareEqSink, ProcessingTarget};
+use audai_engine::hardware::ProcessingTarget;
 use audai_engine::rt::RtEngine;
 use audai_engine::state::EngineShared;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -21,7 +21,6 @@ pub(crate) enum StandaloneAudioMode {
     #[default]
     PinkNoiseCalibration,
     LivePassthrough,
-    ExternalAmpTap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,8 +53,6 @@ pub(crate) struct AudioRoutingConfig {
     pub(crate) mic_channels: ChannelPair,
     #[serde(default)]
     pub(crate) ref_channels: ChannelPair,
-    #[serde(default)]
-    pub(crate) tap_send_pink_noise: bool,
 }
 
 const fn default_mic_channels() -> ChannelPair {
@@ -73,7 +70,6 @@ impl Default for AudioRoutingConfig {
             out_channels: ChannelPair::default(),
             mic_channels: default_mic_channels(),
             ref_channels: ChannelPair::default(),
-            tap_send_pink_noise: false,
         }
     }
 }
@@ -212,111 +208,12 @@ impl ActiveAudioSession {
         initial_chain: Option<StereoFilterChain>,
     ) -> Result<Self> {
         let (host_label, host) = resolve_host(routing.host_name.as_deref());
-
-        let is_external = matches!(routing.mode, StandaloneAudioMode::ExternalAmpTap);
         shared.update_config(|cfg| {
-            cfg.processing_target = if is_external {
-                ProcessingTarget::ExternalHardware
-            } else {
-                ProcessingTarget::LocalInline
-            };
+            cfg.processing_target = ProcessingTarget::LocalInline;
         });
 
-        if is_external && !routing.tap_send_pink_noise {
-            return start_monitor_only_tap(&host, host_label, routing, shared, initial_chain);
-        }
-
-        start_output_driven(&host, host_label, routing, shared, initial_chain, is_external)
+        start_output_driven(&host, host_label, routing, shared, initial_chain)
     }
-}
-
-fn start_monitor_only_tap(
-    host: &Host,
-    host_label: String,
-    routing: &AudioRoutingConfig,
-    shared: Arc<EngineShared>,
-    initial_chain: Option<StereoFilterChain>,
-) -> Result<ActiveAudioSession> {
-    let ref_dev = find_input_device(host, routing.ref_device.as_deref())
-        .ok_or_else(|| anyhow!("No reference input device available"))?;
-    let mic_dev = find_input_device(host, routing.mic_device.as_deref())
-        .ok_or_else(|| anyhow!("No measurement mic input device available"))?;
-
-    let ref_supported = ref_dev.default_input_config().context("No default ref input config")?;
-    let sample_rate = ref_supported.sample_rate() as f32;
-    let same_device = devices_match(&ref_dev, &mic_dev);
-
-    let mut rt = RtEngine::spawn_with_hardware(
-        sample_rate,
-        2,
-        2,
-        MAX_CALLBACK_FRAMES,
-        shared,
-        initial_chain,
-        Some(Box::new(DryRunHardwareSink::new())),
-    );
-    let mut main_l = vec![0.0_f32; MAX_CALLBACK_FRAMES];
-    let mut main_r = vec![0.0_f32; MAX_CALLBACK_FRAMES];
-    let mut aux_l = vec![0.0_f32; MAX_CALLBACK_FRAMES];
-    let mut aux_r = vec![0.0_f32; MAX_CALLBACK_FRAMES];
-
-    let ref_pair = routing.ref_channels;
-    let mic_pair = routing.mic_channels;
-
-    if same_device {
-        let ref_channels = usize::from(ref_supported.channels()).max(1);
-        let stream = build_input_stream_any(&ref_dev, &ref_supported, move |samples| {
-            let total_frames = samples.len() / ref_channels;
-            let mut offset = 0;
-            while offset < total_frames {
-                let n = (total_frames - offset).min(MAX_CALLBACK_FRAMES);
-                for i in 0..n {
-                    let base = (offset + i) * ref_channels;
-                    let frame = &samples[base..base + ref_channels];
-                    main_l[i] = read_ch(frame, ref_pair.left);
-                    main_r[i] = read_ch(frame, ref_pair.right);
-                    aux_l[i] = read_ch(frame, mic_pair.left);
-                    aux_r[i] = read_ch(frame, mic_pair.right);
-                }
-                let mut main_slices: [&mut [f32]; 2] = [&mut main_l[..n], &mut main_r[..n]];
-                let aux_slices: [&[f32]; 2] = [&aux_l[..n], &aux_r[..n]];
-                rt.process(&mut main_slices, &aux_slices);
-                offset += n;
-            }
-        })?;
-        stream.play().context("Failed to start combined tap input stream")?;
-        return Ok(ActiveAudioSession { _streams: vec![stream], sample_rate, host_label });
-    }
-
-    let mic_ring_l = SampleSpsc::new(DRIFT_RING_SAMPLES);
-    let mic_ring_r = SampleSpsc::new(DRIFT_RING_SAMPLES);
-    let mic_stream =
-        build_ring_input_stream(&mic_dev, mic_pair, mic_ring_l.clone(), mic_ring_r.clone())?;
-
-    let ref_channels = usize::from(ref_supported.channels()).max(1);
-    let ref_stream = build_input_stream_any(&ref_dev, &ref_supported, move |samples| {
-        let total_frames = samples.len() / ref_channels;
-        let mut offset = 0;
-        while offset < total_frames {
-            let n = (total_frames - offset).min(MAX_CALLBACK_FRAMES);
-            for i in 0..n {
-                let base = (offset + i) * ref_channels;
-                let frame = &samples[base..base + ref_channels];
-                main_l[i] = read_ch(frame, ref_pair.left);
-                main_r[i] = read_ch(frame, ref_pair.right);
-            }
-            drain_stereo(&mic_ring_l, &mic_ring_r, &mut aux_l[..n], &mut aux_r[..n]);
-            let mut main_slices: [&mut [f32]; 2] = [&mut main_l[..n], &mut main_r[..n]];
-            let aux_slices: [&[f32]; 2] = [&aux_l[..n], &aux_r[..n]];
-            rt.process(&mut main_slices, &aux_slices);
-            offset += n;
-        }
-    })?;
-
-    mic_stream.play().context("Failed to start mic input stream")?;
-    ref_stream.play().context("Failed to start reference input stream")?;
-
-    Ok(ActiveAudioSession { _streams: vec![mic_stream, ref_stream], sample_rate, host_label })
 }
 
 fn start_output_driven(
@@ -325,7 +222,6 @@ fn start_output_driven(
     routing: &AudioRoutingConfig,
     shared: Arc<EngineShared>,
     initial_chain: Option<StereoFilterChain>,
-    is_external: bool,
 ) -> Result<ActiveAudioSession> {
     let out_device = find_output_device(host, routing.output_device.as_deref())?;
     let out_supported = out_device.default_output_config().context("No default output config")?;
@@ -346,17 +242,7 @@ fn start_output_driven(
         ref_ring_r.clone(),
     )?;
 
-    let hardware_sink: Option<Box<dyn HardwareEqSink>> =
-        if is_external { Some(Box::new(DryRunHardwareSink::new())) } else { None };
-    let mut rt = RtEngine::spawn_with_hardware(
-        sample_rate,
-        2,
-        2,
-        MAX_CALLBACK_FRAMES,
-        shared,
-        initial_chain,
-        hardware_sink,
-    );
+    let mut rt = RtEngine::spawn(sample_rate, 2, 2, MAX_CALLBACK_FRAMES, shared, initial_chain);
     let mut pink = PinkNoiseGenerator::default();
     let mut buf_l = vec![0.0_f32; MAX_CALLBACK_FRAMES];
     let mut buf_r = vec![0.0_f32; MAX_CALLBACK_FRAMES];
@@ -378,7 +264,7 @@ fn start_output_driven(
             let mic_r = &mut aux_r[..frames];
 
             match mode {
-                StandaloneAudioMode::PinkNoiseCalibration | StandaloneAudioMode::ExternalAmpTap => {
+                StandaloneAudioMode::PinkNoiseCalibration => {
                     pink.fill_stereo(main_l, main_r);
                 }
                 StandaloneAudioMode::LivePassthrough => {

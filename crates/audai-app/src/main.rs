@@ -186,16 +186,6 @@ impl AudaiStandaloneApp {
                 StandaloneAudioMode::LivePassthrough,
                 "Live Passthrough",
             );
-            ui.selectable_value(
-                &mut self.routing.mode,
-                StandaloneAudioMode::ExternalAmpTap,
-                "External Amp (Dante Tap)",
-            );
-
-            if matches!(self.routing.mode, StandaloneAudioMode::ExternalAmpTap) {
-                ui.checkbox(&mut self.routing.tap_send_pink_noise, "Emit Pink Noise")
-                    .on_hover_text("Optionally send calibration pink noise out over Dante/output");
-            }
 
             if ui.small_button("↻").on_hover_text("Rescan audio devices").clicked() {
                 self.rescan_devices();
@@ -204,20 +194,13 @@ impl AudaiStandaloneApp {
     }
 
     fn draw_audio_device_row(&mut self, ui: &mut Ui) {
-        let needs_out = !matches!(self.routing.mode, StandaloneAudioMode::ExternalAmpTap)
-            || self.routing.tap_send_pink_noise;
-        let needs_ref = matches!(
-            self.routing.mode,
-            StandaloneAudioMode::LivePassthrough | StandaloneAudioMode::ExternalAmpTap
-        );
+        let needs_ref = matches!(self.routing.mode, StandaloneAudioMode::LivePassthrough);
 
         ui.horizontal_wrapped(|ui| {
-            if needs_out {
-                device_picker(ui, "Out", &self.inventory.outputs, &mut self.routing.output_device);
-                let out_max = self.inventory.output_channels(self.routing.output_device.as_deref());
-                channel_pair_picker(ui, "out_ch", out_max, &mut self.routing.out_channels);
-                ui.separator();
-            }
+            device_picker(ui, "Out", &self.inventory.outputs, &mut self.routing.output_device);
+            let out_max = self.inventory.output_channels(self.routing.output_device.as_deref());
+            channel_pair_picker(ui, "out_ch", out_max, &mut self.routing.out_channels);
+            ui.separator();
 
             if needs_ref {
                 device_picker(ui, "Ref", &self.inventory.inputs, &mut self.routing.ref_device);

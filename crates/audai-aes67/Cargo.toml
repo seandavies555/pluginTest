@@ -1,0 +1,16 @@
+[package]
+name = "audai-aes67"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+if-addrs.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+socket2.workspace = true

@@ -14,7 +14,8 @@ Shared pure-Rust core powering both a **VST3 plugin** and a **standalone desktop
 - `crates/audai-engine` — Host-agnostic RT + BG runtime exposing plain `&mut [&mut [f32]]` / `&[&[f32]]` slice processing, lock-free SPSC audio queue, 30 ms click-free dual-chain crossfader, delay compensation, and JSON `PresetFile` serialization.
 - `crates/audai-ui` — Shared `egui` UI (`top_bar`, `filters`, `spectrum`, `history`, `settings`) depending only on `egui` + `audai-engine`.
 - `crates/audai-vst3` — Thin `nih_plug` + `nih_plug_egui` VST3 shell with DAW state persistence (`#[persist]`) for learned filter chains.
-- `crates/audai-app` — Standalone desktop app (`eframe` + `cpal`) supporting both Pink Noise Calibration and Live Passthrough multi-device routing with persistent app state.
+- `crates/audai-aes67` — Pure-Rust AES67 RTP (L24/L16), SAP/SDP discovery/announcement, PTPv2 Grandmaster monitor, and IPv4 NIC enumeration.
+- `crates/audai-app` — Standalone desktop app (`eframe` + `cpal` + `audai-aes67`) supporting On-Device EQ and Pink Noise Calibration across WASAPI, ASIO, CoreAudio, ALSA, and AES67.
 - `crates/e2e-test` — Headless end-to-end test suite (Fast Calibration, Dual-Mono + GCC-PHAT Delay + Target Tilt + Shelves, Genetic Algorithm, JSON preset round-trip & pause restore).
 - `xtask` — Multi-platform bundler for VST3 and standalone outputs.
 

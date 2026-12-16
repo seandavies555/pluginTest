@@ -1,11 +1,16 @@
 mod audio_io;
 
+use audai_aes67::discovery::SapDiscovery;
+use audai_aes67::net::{NetworkInterface, list_ipv4_interfaces};
+use audai_aes67::ptp::{PtpClockRef, PtpMonitor};
+use audai_aes67::rtp::AudioEncoding;
+use audai_aes67::sap::Aes67StreamDescriptor;
 use audai_dsp::chain::StereoFilterChain;
 use audai_engine::config::{EngineConfig, PresetFile};
 use audai_engine::state::{EngineCommand, EngineShared, UiSnapshot};
 use audai_ui::{
-    AudaiUiState, COLOR_BORDER, COLOR_GREEN, COLOR_PANEL, COLOR_RED, COLOR_TEXT, COLOR_TEXT_MUTED,
-    UiCommand, configure_theme, draw_audai_ui,
+    AudaiUiState, COLOR_BLUE, COLOR_BORDER, COLOR_GREEN, COLOR_PANEL, COLOR_RED, COLOR_TEXT,
+    COLOR_TEXT_MUTED, UiCommand, configure_theme, draw_audai_ui,
 };
 use audio_io::{
     ActiveAudioSession, AudioDeviceInventory, AudioRoutingConfig, ChannelPair, DeviceInfo,
@@ -14,8 +19,8 @@ use audio_io::{
 use eframe::glow::Context as GlowContext;
 use eframe::{CreationContext, NativeOptions};
 use egui::{
-    CentralPanel, ComboBox, CornerRadius, Frame, Margin, RichText, Stroke, Ui, Vec2,
-    ViewportBuilder,
+    CentralPanel, ComboBox, CornerRadius, DragValue, Frame, Margin, RichText, Stroke, TextEdit, Ui,
+    Vec2, ViewportBuilder,
 };
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -63,7 +68,10 @@ struct AudaiStandaloneApp {
     shared: Arc<EngineShared>,
     ui_state: AudaiUiState,
     inventory: AudioDeviceInventory,
+    nic_list: Vec<NetworkInterface>,
     routing: AudioRoutingConfig,
+    sap_discovery: Option<SapDiscovery>,
+    ptp_monitor: Option<PtpMonitor>,
     learned_chain: Option<StereoFilterChain>,
     session: Option<ActiveAudioSession>,
 }
@@ -74,8 +82,16 @@ impl AudaiStandaloneApp {
         let persisted = load_app_state();
         let mut routing = persisted.routing;
         let inventory = AudioDeviceInventory::scan(routing.host_name.as_deref());
+        let nic_list = list_ipv4_interfaces();
         routing.host_name = Some(inventory.active_host.clone());
         sync_default_devices(&inventory, &mut routing);
+
+        let (sap_discovery, ptp_monitor) = if routing.is_aes67() {
+            let iface = routing.aes67.parsed_interface_ip();
+            (Some(SapDiscovery::start(iface)), Some(PtpMonitor::start(iface)))
+        } else {
+            (None, None)
+        };
 
         let shared = EngineShared::new(persisted.config);
 
@@ -83,16 +99,39 @@ impl AudaiStandaloneApp {
             shared,
             ui_state: AudaiUiState::default(),
             inventory,
+            nic_list,
             routing,
+            sap_discovery,
+            ptp_monitor,
             learned_chain: persisted.learned_chain,
             session: None,
         }
     }
 
+    fn current_ptp_clock(&self) -> Option<PtpClockRef> {
+        self.ptp_monitor
+            .as_ref()
+            .and_then(PtpMonitor::grandmaster)
+            .or_else(|| self.sap_discovery.as_ref().and_then(SapDiscovery::observed_ptp_clock))
+    }
+
+    fn restart_aes67_monitors(&mut self) {
+        if self.routing.is_aes67() {
+            let iface = self.routing.aes67.parsed_interface_ip();
+            self.sap_discovery = Some(SapDiscovery::start(iface));
+            self.ptp_monitor = Some(PtpMonitor::start(iface));
+        } else {
+            self.sap_discovery = None;
+            self.ptp_monitor = None;
+        }
+    }
+
     fn rescan_devices(&mut self) {
         self.inventory = AudioDeviceInventory::scan(self.routing.host_name.as_deref());
+        self.nic_list = list_ipv4_interfaces();
         self.routing.host_name = Some(self.inventory.active_host.clone());
         sync_default_devices(&self.inventory, &mut self.routing);
+        self.restart_aes67_monitors();
     }
 
     fn start_audio(&mut self) {
@@ -101,6 +140,7 @@ impl AudaiStandaloneApp {
             &self.routing,
             self.shared.clone(),
             self.learned_chain.clone(),
+            self.current_ptp_clock(),
         ) {
             Ok(session) => {
                 self.ui_state.status_banner = Some(format!(
@@ -140,7 +180,11 @@ impl AudaiStandaloneApp {
             .show(ui, |ui| {
                 self.draw_audio_primary_row(ui);
                 ui.add_space(4.0);
-                self.draw_audio_device_row(ui);
+                if self.routing.is_aes67() {
+                    self.draw_aes67_row(ui);
+                } else {
+                    self.draw_audio_device_row(ui);
+                }
             });
 
         if self.routing.host_name != prev_routing.host_name {
@@ -151,8 +195,11 @@ impl AudaiStandaloneApp {
             self.rescan_devices();
             self.persist_now();
         } else if self.routing != prev_routing {
+            if self.routing.aes67.interface_ip != prev_routing.aes67.interface_ip {
+                self.restart_aes67_monitors();
+            }
             self.persist_now();
-            if self.session.is_some() {
+            if !self.routing.is_aes67() && self.session.is_some() {
                 self.start_audio();
             }
         }
@@ -178,23 +225,30 @@ impl AudaiStandaloneApp {
             ui.label(RichText::new("Mode:").size(11.0).color(COLOR_TEXT_MUTED));
             ui.selectable_value(
                 &mut self.routing.mode,
-                StandaloneAudioMode::PinkNoiseCalibration,
-                "Pink Noise Cal",
+                StandaloneAudioMode::OnDeviceEq,
+                "On-Device EQ",
             );
             ui.selectable_value(
                 &mut self.routing.mode,
-                StandaloneAudioMode::LivePassthrough,
-                "Live Passthrough",
+                StandaloneAudioMode::PinkNoiseCalibration,
+                "Pink Noise Cal",
             );
 
-            if ui.small_button("↻").on_hover_text("Rescan audio devices").clicked() {
+            if ui.small_button("↻").on_hover_text("Rescan audio devices / SAP").clicked() {
                 self.rescan_devices();
+            }
+
+            if let Some(telemetry) =
+                self.session.as_ref().and_then(ActiveAudioSession::telemetry_label)
+            {
+                ui.separator();
+                ui.label(RichText::new(telemetry).size(10.5).color(COLOR_BLUE));
             }
         });
     }
 
     fn draw_audio_device_row(&mut self, ui: &mut Ui) {
-        let needs_ref = matches!(self.routing.mode, StandaloneAudioMode::LivePassthrough);
+        let needs_ref = matches!(self.routing.mode, StandaloneAudioMode::OnDeviceEq);
 
         ui.horizontal_wrapped(|ui| {
             device_picker(ui, "Out", &self.inventory.outputs, &mut self.routing.output_device);
@@ -212,6 +266,89 @@ impl AudaiStandaloneApp {
             device_picker(ui, "Mic", &self.inventory.inputs, &mut self.routing.mic_device);
             let mic_max = self.inventory.input_channels(self.routing.mic_device.as_deref());
             channel_pair_picker(ui, "mic_ch", mic_max, &mut self.routing.mic_channels);
+        });
+    }
+
+    fn draw_aes67_row(&mut self, ui: &mut Ui) {
+        let discovered = self.sap_discovery.as_ref().map_or_else(Vec::new, SapDiscovery::streams);
+        let sap_err = self.sap_discovery.as_ref().and_then(SapDiscovery::last_error);
+
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("TX:").size(11.0).color(COLOR_TEXT_MUTED));
+            ui.add(
+                TextEdit::singleline(&mut self.routing.aes67.tx_addr)
+                    .desired_width(92.0)
+                    .hint_text("239.69.42.1"),
+            );
+            ui.add(DragValue::new(&mut self.routing.aes67.tx_port).range(1024..=65535));
+
+            ui.separator();
+            ui.label(RichText::new("Mic RX:").size(11.0).color(COLOR_TEXT_MUTED));
+            sap_stream_picker(
+                ui,
+                "aes67-mic-sap",
+                &discovered,
+                &mut self.routing.aes67.mic_addr,
+                &mut self.routing.aes67.mic_port,
+                &mut self.routing.aes67.mic_total_channels,
+                &mut self.routing.aes67.mic_encoding,
+            );
+            ui.add(
+                TextEdit::singleline(&mut self.routing.aes67.mic_addr)
+                    .desired_width(92.0)
+                    .hint_text("239.69.x.x"),
+            );
+            ui.add(DragValue::new(&mut self.routing.aes67.mic_port).range(1024..=65535));
+            channel_pair_picker(
+                ui,
+                "aes67_mic_ch",
+                self.routing.aes67.mic_total_channels,
+                &mut self.routing.mic_channels,
+            );
+
+            if matches!(self.routing.mode, StandaloneAudioMode::OnDeviceEq) {
+                ui.separator();
+                ui.label(RichText::new("Ref RX:").size(11.0).color(COLOR_TEXT_MUTED));
+                sap_stream_picker(
+                    ui,
+                    "aes67-ref-sap",
+                    &discovered,
+                    &mut self.routing.aes67.ref_addr,
+                    &mut self.routing.aes67.ref_port,
+                    &mut self.routing.aes67.ref_total_channels,
+                    &mut self.routing.aes67.ref_encoding,
+                );
+                ui.add(
+                    TextEdit::singleline(&mut self.routing.aes67.ref_addr)
+                        .desired_width(92.0)
+                        .hint_text("239.69.x.x"),
+                );
+                ui.add(DragValue::new(&mut self.routing.aes67.ref_port).range(1024..=65535));
+                channel_pair_picker(
+                    ui,
+                    "aes67_ref_ch",
+                    self.routing.aes67.ref_total_channels,
+                    &mut self.routing.ref_channels,
+                );
+            }
+
+            ui.separator();
+            nic_picker(ui, &self.nic_list, &mut self.routing.aes67.interface_ip);
+
+            if let Some(ptp) = self.current_ptp_clock() {
+                ui.label(
+                    RichText::new(format!("PTP GM {} (d{})", ptp.format_eui64(), ptp.domain))
+                        .size(10.0)
+                        .color(COLOR_GREEN),
+                );
+            } else {
+                ui.label(RichText::new("PTP: none").size(10.0).color(COLOR_TEXT_MUTED))
+                    .on_hover_text("Listening on PTPv2 224.0.1.129:320 and SAP SDP for Dante GM");
+            }
+
+            if let Some(err) = sap_err {
+                ui.label(RichText::new(err).size(10.5).color(COLOR_RED));
+            }
         });
     }
 
@@ -261,7 +398,72 @@ impl AudaiStandaloneApp {
     }
 }
 
+fn nic_picker(ui: &mut Ui, nics: &[NetworkInterface], selected_ip: &mut String) {
+    let preview = if selected_ip.trim().is_empty() {
+        "Auto".to_owned()
+    } else {
+        nics.iter()
+            .find(|n| n.ip.to_string() == selected_ip.trim())
+            .map_or_else(|| selected_ip.clone(), NetworkInterface::display_label)
+    };
+    ComboBox::from_id_salt("aes67-nic")
+        .selected_text(RichText::new(format!("NIC: {preview}")).size(10.5).color(COLOR_TEXT))
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(selected_ip.trim().is_empty(), "Auto (0.0.0.0)").clicked() {
+                selected_ip.clear();
+            }
+            for nic in nics {
+                let ip_str = nic.ip.to_string();
+                let is_sel = selected_ip.trim() == ip_str;
+                if ui.selectable_label(is_sel, nic.display_label()).clicked() {
+                    *selected_ip = ip_str;
+                }
+            }
+        });
+}
+
+fn sap_stream_picker(
+    ui: &mut Ui,
+    id: &str,
+    streams: &[Aes67StreamDescriptor],
+    addr: &mut String,
+    port: &mut u16,
+    total_ch: &mut u16,
+    encoding: &mut AudioEncoding,
+) {
+    let label =
+        if streams.is_empty() { "SAP (0)".to_owned() } else { format!("SAP ({})", streams.len()) };
+    ComboBox::from_id_salt(id)
+        .selected_text(RichText::new(label).size(10.5).color(COLOR_TEXT))
+        .width(68.0)
+        .show_ui(ui, |ui| {
+            if streams.is_empty() {
+                ui.label(RichText::new("No SAP streams seen yet").color(COLOR_TEXT_MUTED));
+            }
+            for s in streams {
+                let text = format!(
+                    "{} ({}:{}, {} {}ch)",
+                    s.name,
+                    s.multicast_addr,
+                    s.port,
+                    s.encoding.sdp_name(),
+                    s.channels
+                );
+                if ui.selectable_label(false, text).clicked() {
+                    *addr = s.multicast_addr.to_string();
+                    *port = s.port;
+                    *total_ch = s.channels.max(1);
+                    *encoding = s.encoding;
+                }
+            }
+        });
+}
+
 fn sync_default_devices(inventory: &AudioDeviceInventory, routing: &mut AudioRoutingConfig) {
+    if routing.is_aes67() {
+        return;
+    }
     let valid_out = routing
         .output_device
         .as_deref()
@@ -287,7 +489,7 @@ fn host_picker(ui: &mut Ui, hosts: &[String], selected: &mut Option<String>) {
     let preview = selected.as_deref().unwrap_or("Default");
     ComboBox::from_id_salt("audio-host")
         .selected_text(RichText::new(format!("API: {preview}")).size(11.0).color(COLOR_TEXT))
-        .width(105.0)
+        .width(120.0)
         .show_ui(ui, |ui| {
             for h in hosts {
                 ui.selectable_value(selected, Some(h.clone()), h);
@@ -336,6 +538,10 @@ impl eframe::App for AudaiStandaloneApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.request_repaint_after(Duration::from_millis(33));
 
+        if let Some(session) = &self.session {
+            session.set_ptp_refclk(self.current_ptp_clock());
+        }
+
         let cfg = self.shared.config();
         let snapshot = self.shared.snapshot();
         if let Some(best) = &snapshot.best_chain
@@ -378,6 +584,8 @@ impl eframe::App for AudaiStandaloneApp {
 
     fn on_exit(&mut self, _gl: Option<&GlowContext>) {
         self.session = None;
+        self.sap_discovery = None;
+        self.ptp_monitor = None;
         self.persist_now();
     }
 }
@@ -386,8 +594,8 @@ fn main() -> eframe::Result<()> {
     let options = NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title("Audai — Autonomous Room Correction")
-            .with_inner_size(Vec2::new(1060.0, 720.0))
-            .with_min_inner_size(Vec2::new(860.0, 600.0)),
+            .with_inner_size(Vec2::new(1080.0, 720.0))
+            .with_min_inner_size(Vec2::new(880.0, 600.0)),
         ..NativeOptions::default()
     };
 

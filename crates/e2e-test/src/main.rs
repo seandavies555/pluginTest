@@ -1,4 +1,10 @@
 use anyhow::{Result, ensure};
+use audai_aes67::discovery::SapDiscovery;
+use audai_aes67::net::list_ipv4_interfaces;
+use audai_aes67::ptp::{PtpClockRef, PtpMonitor};
+use audai_aes67::rtp::AudioEncoding;
+use audai_aes67::sap::{Aes67StreamDescriptor, DEFAULT_PAYLOAD_TYPE, DEFAULT_SAMPLE_RATE};
+use audai_aes67::stream::{Aes67Receiver, Aes67Transmitter, RxStreamConfig, TxStreamConfig};
 use audai_dsp::biquad::{FilterDesign, FilterType};
 use audai_dsp::chain::{ChannelMode, FilterChain, StereoFilterChain};
 use audai_dsp::noise::PinkNoiseGenerator;
@@ -11,8 +17,10 @@ use clap::Parser;
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use std::collections::VecDeque;
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const SAMPLE_RATE: f32 = 48000.0;
 const BLOCK_SIZE: usize = 2048;
@@ -64,7 +72,7 @@ impl DelayLine {
 }
 
 fn run_fast_calibration_linked(seed: u64) -> Result<PresetFile> {
-    println!("\n[1/5] Fast Calibration — Linked Stereo + Pink Noise");
+    println!("\n[1/6] Fast Calibration — Linked Stereo + Pink Noise");
     let start = Instant::now();
 
     let mut cfg = EngineConfig::default();
@@ -121,7 +129,7 @@ fn run_fast_calibration_linked(seed: u64) -> Result<PresetFile> {
 
 fn run_dual_mono_delayed_tilt(seed: u64) -> Result<()> {
     println!(
-        "\n[2/5] Fast Calibration — Dual-Mono L/R + 25 ms Delay Detection + Tilt + Boost + Shelves"
+        "\n[2/6] Fast Calibration — Dual-Mono L/R + 25 ms Delay Detection + Tilt + Boost + Shelves"
     );
     let start = Instant::now();
 
@@ -204,7 +212,7 @@ fn run_dual_mono_delayed_tilt(seed: u64) -> Result<()> {
 }
 
 fn run_genetic_algorithm(seed: u64) -> Result<()> {
-    println!("\n[3/5] Genetic Algorithm — Multi-Generation Convergence");
+    println!("\n[3/6] Genetic Algorithm — Multi-Generation Convergence");
     let start = Instant::now();
 
     let mut cfg = EngineConfig::default();
@@ -258,7 +266,7 @@ fn run_genetic_algorithm(seed: u64) -> Result<()> {
 }
 
 fn verify_preset_roundtrip_and_pause(preset: &PresetFile) -> Result<()> {
-    println!("\n[4/5] JSON Preset Export/Import Round-Trip & Pause-Applies-Best");
+    println!("\n[4/6] JSON Preset Export/Import Round-Trip & Pause-Applies-Best");
     let json = preset.to_json_pretty()?;
     let decoded = PresetFile::from_json(&json)?;
 
@@ -328,7 +336,7 @@ impl HardwareEqSink for VirtualAmpSink {
 }
 
 fn run_external_hardware_tap(seed: u64) -> Result<()> {
-    println!("\n[5/5] External Hardware Amp — Non-Inline Dante Tap + PA Safety Guardrail");
+    println!("\n[5/6] External Hardware Amp — Non-Inline Dante Tap + PA Safety Guardrail");
     let start = Instant::now();
 
     let mut cfg = EngineConfig {
@@ -418,6 +426,146 @@ fn run_external_hardware_tap(seed: u64) -> Result<()> {
     Ok(())
 }
 
+fn pick_free_udp_port() -> Result<u16> {
+    let sock = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))?;
+    Ok(sock.local_addr()?.port())
+}
+
+fn build_mock_ptp_announce(gm: PtpClockRef) -> [u8; 64] {
+    let mut pkt = [0_u8; 64];
+    pkt[0] = 0x0B;
+    pkt[1] = 0x02;
+    pkt[2..4].copy_from_slice(&64_u16.to_be_bytes());
+    pkt[4] = gm.domain;
+    pkt[53..61].copy_from_slice(&gm.grandmaster_id);
+    pkt
+}
+
+fn verify_ptp_announce_detection(expected_gm: PtpClockRef) -> Result<PtpClockRef> {
+    let ptp_port = pick_free_udp_port()?;
+    let ptp_monitor = PtpMonitor::start_on(Ipv4Addr::LOCALHOST, ptp_port, Ipv4Addr::LOCALHOST);
+    thread::sleep(Duration::from_millis(30));
+    let ptp_sender = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))?;
+    ptp_sender.send_to(
+        &build_mock_ptp_announce(expected_gm),
+        SocketAddrV4::new(Ipv4Addr::LOCALHOST, ptp_port),
+    )?;
+    thread::sleep(Duration::from_millis(40));
+    let detected_gm = ptp_monitor.grandmaster().expect("expected PTPv2 GM detection");
+    ensure!(detected_gm == expected_gm, "PTPv2 GM mismatch: {detected_gm:?}");
+    Ok(detected_gm)
+}
+
+fn run_aes67_loopback_and_sap(seed: u64) -> Result<()> {
+    println!("\n[6/6] Direct AES67 — Loopback RTP L24 + PTPv2 GM + SAP/SDP Discovery");
+    let start = Instant::now();
+
+    let nics = list_ipv4_interfaces();
+    ensure!(!nics.is_empty(), "Expected at least one IPv4 network interface");
+
+    let expected_gm =
+        PtpClockRef { grandmaster_id: [0x00, 0x1D, 0xC1, 0xFF, 0xFE, 0x12, 0x34, 0x56], domain: 0 };
+    let detected_gm = verify_ptp_announce_detection(expected_gm)?;
+
+    let sap_port = pick_free_udp_port()?;
+    let rtp_port = pick_free_udp_port()?;
+    let discovery = SapDiscovery::start_on(Ipv4Addr::LOCALHOST, sap_port, Ipv4Addr::LOCALHOST);
+    thread::sleep(Duration::from_millis(30));
+
+    let received_l = Arc::new(Mutex::new(Vec::<f32>::new()));
+    let received_r = Arc::new(Mutex::new(Vec::<f32>::new()));
+    let rx_l = received_l.clone();
+    let rx_r = received_r.clone();
+
+    let rx = Aes67Receiver::start(
+        RxStreamConfig {
+            addr: Ipv4Addr::LOCALHOST,
+            port: rtp_port,
+            interface_ip: Ipv4Addr::LOCALHOST,
+            encoding: AudioEncoding::L24,
+            channels: 2,
+            left_ch: 0,
+            right_ch: 1,
+            payload_type: Some(DEFAULT_PAYLOAD_TYPE),
+        },
+        move |l, r| {
+            if let Ok(mut gl) = rx_l.lock() {
+                gl.extend_from_slice(l);
+            }
+            if let Ok(mut gr) = rx_r.lock() {
+                gr.extend_from_slice(r);
+            }
+        },
+    )?;
+
+    let tx_desc = Aes67StreamDescriptor {
+        name: "Audai E2E Out".to_owned(),
+        multicast_addr: Ipv4Addr::LOCALHOST,
+        port: rtp_port,
+        sample_rate: DEFAULT_SAMPLE_RATE,
+        channels: 2,
+        encoding: AudioEncoding::L24,
+        payload_type: DEFAULT_PAYLOAD_TYPE,
+        ptime_ms: 1.0,
+        origin_ip: Ipv4Addr::LOCALHOST,
+        session_id: 424_242,
+        ptp_refclk: Some(detected_gm),
+    };
+    let mut tx_cfg = TxStreamConfig::new(tx_desc, Ipv4Addr::LOCALHOST);
+    tx_cfg.sap_addr = Ipv4Addr::LOCALHOST;
+    tx_cfg.sap_port = sap_port;
+
+    let mut pink = PinkNoiseGenerator::new(seed + 99, 0.3);
+    let tx = Aes67Transmitter::start(tx_cfg, move |l, r| {
+        pink.fill_stereo(l, r);
+    })?;
+
+    thread::sleep(Duration::from_millis(250));
+
+    let streams = discovery.streams();
+    ensure!(
+        streams.iter().any(|s| s.name == "Audai E2E Out"
+            && s.encoding == AudioEncoding::L24
+            && s.sample_rate == DEFAULT_SAMPLE_RATE
+            && s.channels == 2
+            && s.ptp_refclk == Some(expected_gm)),
+        "SAP discovery did not see 'Audai E2E Out' with PTP GM: {streams:?}"
+    );
+
+    let tx_stats = tx.stats();
+    let rx_stats = rx.stats();
+    drop(tx);
+    thread::sleep(Duration::from_millis(80));
+    drop(rx);
+
+    ensure!(discovery.streams().is_empty(), "Expected SAP deletion to clear stream after TX drop");
+
+    let samples_l = received_l.lock().expect("rx lock");
+    let samples_r = received_r.lock().expect("rx lock");
+    let rms: f32 = if samples_l.is_empty() {
+        0.0
+    } else {
+        (samples_l.iter().map(|s| s * s).sum::<f32>() / samples_l.len() as f32).sqrt()
+    };
+    let stereo_diff =
+        samples_l.iter().zip(samples_r.iter()).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
+    drop(samples_l);
+    drop(samples_r);
+
+    println!(
+        "  SAP announce+delete OK, TX {} pkts, RX {} pkts ({} lost), RMS {rms:.3}, L/R diff {stereo_diff:.6} ({:.2}s)",
+        tx_stats.packets_tx,
+        rx_stats.packets_rx,
+        rx_stats.packets_lost,
+        start.elapsed().as_secs_f32()
+    );
+    ensure!(tx_stats.packets_tx >= 100, "Too few AES67 TX packets: {}", tx_stats.packets_tx);
+    ensure!(rx_stats.packets_rx >= 100, "Too few AES67 RX packets: {}", rx_stats.packets_rx);
+    ensure!(rms > 0.05, "Decoded L24 audio signal RMS too low: {rms}");
+    ensure!(stereo_diff < 1e-4, "L24 stereo decode mismatch: {stereo_diff}");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = Args::parse();
     let preset = run_fast_calibration_linked(args.seed)?;
@@ -425,6 +573,7 @@ fn main() -> Result<()> {
     run_genetic_algorithm(args.seed)?;
     verify_preset_roundtrip_and_pause(&preset)?;
     run_external_hardware_tap(args.seed)?;
+    run_aes67_loopback_and_sap(args.seed)?;
     println!("\nAll end-to-end tests passed!");
     Ok(())
 }

@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/audai-aes67",
     "crates/audai-dsp",
     "crates/audai-engine",
     "crates/audai-ui",
@@ -69,6 +70,7 @@ clippy.option_if_let_else = "allow"
 
 [workspace.dependencies]
 anyhow = "1.0.105"
+audai-aes67 = { path = "crates/audai-aes67" }
 audai-dsp = { path = "crates/audai-dsp" }
 audai-engine = { path = "crates/audai-engine" }
 audai-ui = { path = "crates/audai-ui" }
@@ -79,6 +81,7 @@ cpal = { version = "0.18.2", features = ["asio"] }
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 egui = { version = "0.31.1", default-features = false }
 goblin = "0.10.7"
+if-addrs = "0.16.0"
 indexmap = "2.15.0"
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
 nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
@@ -92,5 +95,6 @@ reflink = { git = "https://github.com/nicokoch/reflink.git", rev = "e8d93b465f5d
 rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+socket2 = { version = "0.6.7", features = ["all"] }
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }

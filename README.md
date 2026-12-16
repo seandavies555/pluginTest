@@ -8,7 +8,7 @@ Pure-Rust autonomous room correction suite built on pinned stable Rust (`1.100.1
   - **Fast Calibration:** Welch power-spectrum transfer-function estimation + deterministic greedy/coordinate-descent parametric EQ fitting (~5 s).
   - **Genetic Algorithm:** Continuous evolutionary search with adaptive mutation annealing and music-energy weighting.
 - **Flexible EQ & Target:** Stereo Linked or Dual-Mono L/R chains, configurable target tilt (dB/oct), cut-only default with optional boost, optional LowShelf / HighShelf filters, and GCC-PHAT acoustic delay auto-detection.
-- **Standalone Routing:** Built-in Pink Noise Calibration (`Pink Noise -> Out + Mic`) and Live Passthrough (`Ref In + Mic -> Out`) with in-app device pickers and drift-tolerant mic buffering.
+- **Standalone Routing:** On-Device EQ (`Ref In + Mic -> Out`, default) and Pink Noise Calibration (`Pink Noise -> Out + Mic`) across WASAPI, ASIO, CoreAudio, ALSA, and direct AES67 (RTP L24 + SAP/SDP + PTPv2 GM).
 - **Persistence & Presets:** Learned filter chains persist in DAW project state (VST3) and local app state (standalone), with JSON preset export/import.
 
 ## Building

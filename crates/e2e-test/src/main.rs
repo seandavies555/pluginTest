@@ -4,12 +4,14 @@ use audai_dsp::chain::{ChannelMode, FilterChain, StereoFilterChain};
 use audai_dsp::noise::PinkNoiseGenerator;
 use audai_dsp::optimizer::OptimizerMode;
 use audai_engine::config::{EngineConfig, PresetFile};
-use audai_engine::rt::{RtEngine, StereoFilterProcessor};
+use audai_engine::hardware::{HardwareEqSink, HardwareSafetyConfig, ProcessingTarget};
+use audai_engine::rt::{HeadlessOptions, RtEngine, StereoFilterProcessor};
 use audai_engine::state::{EngineCommand, EngineShared};
 use clap::Parser;
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 const SAMPLE_RATE: f32 = 48000.0;
@@ -62,7 +64,7 @@ impl DelayLine {
 }
 
 fn run_fast_calibration_linked(seed: u64) -> Result<PresetFile> {
-    println!("\n[1/4] Fast Calibration — Linked Stereo + Pink Noise");
+    println!("\n[1/5] Fast Calibration — Linked Stereo + Pink Noise");
     let start = Instant::now();
 
     let mut cfg = EngineConfig::default();
@@ -119,7 +121,7 @@ fn run_fast_calibration_linked(seed: u64) -> Result<PresetFile> {
 
 fn run_dual_mono_delayed_tilt(seed: u64) -> Result<()> {
     println!(
-        "\n[2/4] Fast Calibration — Dual-Mono L/R + 25 ms Delay Detection + Tilt + Boost + Shelves"
+        "\n[2/5] Fast Calibration — Dual-Mono L/R + 25 ms Delay Detection + Tilt + Boost + Shelves"
     );
     let start = Instant::now();
 
@@ -202,7 +204,7 @@ fn run_dual_mono_delayed_tilt(seed: u64) -> Result<()> {
 }
 
 fn run_genetic_algorithm(seed: u64) -> Result<()> {
-    println!("\n[3/4] Genetic Algorithm — Multi-Generation Convergence");
+    println!("\n[3/5] Genetic Algorithm — Multi-Generation Convergence");
     let start = Instant::now();
 
     let mut cfg = EngineConfig::default();
@@ -256,7 +258,7 @@ fn run_genetic_algorithm(seed: u64) -> Result<()> {
 }
 
 fn verify_preset_roundtrip_and_pause(preset: &PresetFile) -> Result<()> {
-    println!("\n[4/4] JSON Preset Export/Import Round-Trip & Pause-Applies-Best");
+    println!("\n[4/5] JSON Preset Export/Import Round-Trip & Pause-Applies-Best");
     let json = preset.to_json_pretty()?;
     let decoded = PresetFile::from_json(&json)?;
 
@@ -292,12 +294,137 @@ fn verify_preset_roundtrip_and_pause(preset: &PresetFile) -> Result<()> {
     Ok(())
 }
 
+struct VirtualAmpState {
+    processor: StereoFilterProcessor,
+    bypassed: bool,
+    max_observed_gain: f32,
+}
+
+struct VirtualAmpSink {
+    state: Arc<Mutex<VirtualAmpState>>,
+}
+
+impl HardwareEqSink for VirtualAmpSink {
+    fn name(&self) -> &'static str {
+        "Virtual PLM 20K44"
+    }
+
+    fn apply_chain(&mut self, chain: &StereoFilterChain) -> Result<(), String> {
+        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+        for f in chain.left.filters.iter().chain(chain.right.filters.iter()) {
+            guard.max_observed_gain = guard.max_observed_gain.max(f.gain);
+        }
+        guard.processor.update_chain(chain.clone());
+        drop(guard);
+        Ok(())
+    }
+
+    fn set_bypass(&mut self, bypassed: bool) -> Result<(), String> {
+        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+        guard.bypassed = bypassed;
+        drop(guard);
+        Ok(())
+    }
+}
+
+fn run_external_hardware_tap(seed: u64) -> Result<()> {
+    println!("\n[5/5] External Hardware Amp — Non-Inline Dante Tap + PA Safety Guardrail");
+    let start = Instant::now();
+
+    let mut cfg = EngineConfig {
+        processing_target: ProcessingTarget::ExternalHardware,
+        hardware_safety: HardwareSafetyConfig {
+            armed: true,
+            max_boost_db: 0.0,
+            min_update_interval_ms: 0,
+        },
+        ..EngineConfig::default()
+    };
+    cfg.optimizer.mode = OptimizerMode::FastCalibration;
+    cfg.optimizer.filters_per_chain = 5;
+    cfg.optimizer.calibration_frames = 3;
+    cfg.optimizer.bounds.gain_max = 6.0;
+
+    let amp_state = Arc::new(Mutex::new(VirtualAmpState {
+        processor: StereoFilterProcessor::new(2, SAMPLE_RATE, None),
+        bypassed: false,
+        max_observed_gain: f32::NEG_INFINITY,
+    }));
+    let sink = VirtualAmpSink { state: amp_state.clone() };
+
+    let shared = EngineShared::new(cfg);
+    let (mut rt, mut bg) = RtEngine::new_headless_with_options(
+        SAMPLE_RATE,
+        2,
+        2,
+        BLOCK_SIZE,
+        shared.clone(),
+        HeadlessOptions {
+            initial_chain: None,
+            seed: Some(seed),
+            hardware_sink: Some(Box::new(sink)),
+        },
+    );
+
+    let mut room = StereoFilterProcessor::new(2, SAMPLE_RATE, None);
+    room.update_chain(StereoFilterChain::linked(fixed_room_chain()));
+
+    let mut pink = PinkNoiseGenerator::new(seed + 55, 0.25);
+    let mut src_l = vec![0.0_f32; BLOCK_SIZE];
+    let mut src_r = vec![0.0_f32; BLOCK_SIZE];
+    let mut tap_l = vec![0.0_f32; BLOCK_SIZE];
+    let mut tap_r = vec![0.0_f32; BLOCK_SIZE];
+    let mut mic_l = vec![0.0_f32; BLOCK_SIZE];
+    let mut mic_r = vec![0.0_f32; BLOCK_SIZE];
+
+    let blocks = ((20.0 * SAMPLE_RATE) as usize) / BLOCK_SIZE;
+    for _ in 0..blocks {
+        pink.fill_stereo(&mut src_l, &mut src_r);
+
+        tap_l.copy_from_slice(&src_l);
+        tap_r.copy_from_slice(&src_r);
+        let mut tap_slices: [&mut [f32]; 2] = [&mut tap_l, &mut tap_r];
+        let aux_slices: [&[f32]; 2] = [&mic_l, &mic_r];
+        rt.process(&mut tap_slices, &aux_slices);
+        ensure!(tap_l == src_l && tap_r == src_r, "ExternalHardware mode must not alter ref audio");
+        bg.step();
+
+        mic_l.copy_from_slice(&src_l);
+        mic_r.copy_from_slice(&src_r);
+        {
+            let mut amp = amp_state.lock().expect("amp lock");
+            if !amp.bypassed {
+                let mut amp_slices: [&mut [f32]; 2] = [&mut mic_l, &mut mic_r];
+                amp.processor.process(&mut amp_slices);
+            }
+        }
+        let mut mic_slices: [&mut [f32]; 2] = [&mut mic_l, &mut mic_r];
+        room.process(&mut mic_slices);
+    }
+
+    let snap = shared.snapshot();
+    let hw = snap.hardware_status.as_ref().expect("expected hardware status");
+    let final_mse = snap.fitness_history.last().map_or(f32::INFINITY, |p| p.1);
+    let max_gain = amp_state.lock().expect("amp lock").max_observed_gain;
+    println!(
+        "  target: {}, pushes: {}, max amp gain: {max_gain:+.2} dB, final MSE: {final_mse:.3} ({:.2}s)",
+        hw.target_name,
+        hw.applied_updates,
+        start.elapsed().as_secs_f32()
+    );
+    ensure!(hw.armed && hw.applied_updates >= 2, "Expected >= 2 hardware EQ pushes");
+    ensure!(max_gain <= 0.001, "PA boost guardrail violated: {max_gain:+.2} dB");
+    ensure!(final_mse < 0.75, "Virtual-amp closed-loop MSE too high: {final_mse:.3}");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = Args::parse();
     let preset = run_fast_calibration_linked(args.seed)?;
     run_dual_mono_delayed_tilt(args.seed)?;
     run_genetic_algorithm(args.seed)?;
     verify_preset_roundtrip_and_pause(&preset)?;
+    run_external_hardware_tap(args.seed)?;
     println!("\nAll end-to-end tests passed!");
     Ok(())
 }

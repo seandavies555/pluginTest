@@ -1,3 +1,4 @@
+use crate::hardware::{HardwareSafetyConfig, ProcessingTarget};
 use audai_dsp::chain::{ChannelMode, StereoFilterChain};
 use audai_dsp::optimizer::OptimizerConfig;
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,10 @@ pub struct EngineConfig {
     pub channel_mode: ChannelMode,
     pub delay_ms: f32,
     pub optimizer: OptimizerConfig,
+    #[serde(default)]
+    pub processing_target: ProcessingTarget,
+    #[serde(default)]
+    pub hardware_safety: HardwareSafetyConfig,
 }
 
 impl Default for EngineConfig {
@@ -22,6 +27,8 @@ impl Default for EngineConfig {
             channel_mode: ChannelMode::Linked,
             delay_ms: 0.0,
             optimizer: OptimizerConfig::default(),
+            processing_target: ProcessingTarget::LocalInline,
+            hardware_safety: HardwareSafetyConfig::default(),
         }
     }
 }

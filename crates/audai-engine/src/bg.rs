@@ -1,4 +1,7 @@
 use crate::config::{EngineConfig, MAX_DELAY_MS};
+use crate::hardware::{
+    HardwareEqSink, HardwareSinkStatus, ProcessingTarget, sanitize_chain_for_hardware,
+};
 use crate::queue::{AudioChunk, AudioChunkConsumer};
 use crate::state::{EngineCommand, EngineShared, MAX_HISTORY_POINTS};
 use audai_dsp::biquad::{FC_MAX, FC_MIN};
@@ -11,12 +14,13 @@ use audai_dsp::spectrum::{WELCH_FFT_SIZE, WelchAnalyzer, compute_band_weights};
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const ANALYSIS_WINDOW_SAMPLES: usize = WELCH_FFT_SIZE * 3;
 const HOP_BETWEEN_MEASUREMENTS: usize = WELCH_FFT_SIZE;
 const SETTLING_MARGIN_SAMPLES: usize = 8192;
+const EXTERNAL_SETTLING_MARGIN_SAMPLES: usize = 16384;
 const RING_SECONDS: usize = 6;
 
 struct SampleRing {
@@ -128,7 +132,12 @@ pub struct BgWorker {
     best_chain: Option<StereoFilterChain>,
     samples_since_calc: usize,
     was_paused: bool,
+    was_bypassed: bool,
     seed: Option<u64>,
+    hardware_sink: Option<Box<dyn HardwareEqSink>>,
+    hardware_updates: u64,
+    last_hw_push: Option<Instant>,
+    last_hw_error: Option<String>,
     scratch_ref_l: Vec<f32>,
     scratch_ref_r: Vec<f32>,
     scratch_aux_l: Vec<f32>,
@@ -148,6 +157,7 @@ impl BgWorker {
         recycle_rx: Option<mpsc::Receiver<StereoFilterChain>>,
         initial_chain: Option<StereoFilterChain>,
         seed: Option<u64>,
+        hardware_sink: Option<Box<dyn HardwareEqSink>>,
     ) -> Self {
         let ring_cap = ((sample_rate as usize) * RING_SECONDS).max(ANALYSIS_WINDOW_SAMPLES * 2);
         let config = shared.config();
@@ -166,9 +176,8 @@ impl BgWorker {
         };
 
         let active_chain = compose_stereo_chain(config.channel_mode, &left_opt, right_opt.as_ref());
-        let _ = chain_tx.send(active_chain.clone());
 
-        let worker = Self {
+        let mut worker = Self {
             sample_rate,
             shared,
             audio_rx,
@@ -181,19 +190,26 @@ impl BgWorker {
             config,
             left_opt,
             right_opt,
-            active_chain,
+            active_chain: active_chain.clone(),
             best_chain: initial_chain,
             samples_since_calc: 0,
             was_paused: config.paused,
+            was_bypassed: config.bypass,
             seed,
+            hardware_sink,
+            hardware_updates: 0,
+            last_hw_push: None,
+            last_hw_error: None,
             scratch_ref_l: Vec::with_capacity(ANALYSIS_WINDOW_SAMPLES),
             scratch_ref_r: Vec::with_capacity(ANALYSIS_WINDOW_SAMPLES),
             scratch_aux_l: Vec::with_capacity(ANALYSIS_WINDOW_SAMPLES),
             scratch_aux_r: Vec::with_capacity(ANALYSIS_WINDOW_SAMPLES),
         };
 
+        worker.dispatch_active_chain(active_chain, true);
         worker.publish_best_snapshot();
         worker.publish_active_curves();
+        worker.publish_hardware_status();
         worker
     }
 
@@ -231,8 +247,7 @@ impl BgWorker {
                 EngineCommand::ApplyChain(chain) => {
                     let adapted = chain.with_sample_rate(self.sample_rate);
                     self.best_chain = Some(adapted.clone());
-                    self.active_chain = adapted.clone();
-                    let _ = self.chain_tx.send(adapted.clone());
+                    self.dispatch_active_chain(adapted.clone(), true);
                     self.reinit_optimizers(Some(adapted));
                 }
                 EngineCommand::DetectDelay => {
@@ -243,13 +258,18 @@ impl BgWorker {
     }
 
     fn handle_config_changes(&mut self) {
+        let is_bypassed = self.shared.is_bypassed();
+        if is_bypassed != self.was_bypassed {
+            self.was_bypassed = is_bypassed;
+            self.sync_hardware_bypass(is_bypassed);
+        }
+
         let is_paused = self.shared.is_paused();
         if is_paused != self.was_paused {
             self.was_paused = is_paused;
             if is_paused {
                 if let Some(best) = self.best_chain.clone() {
-                    self.active_chain = best.clone();
-                    let _ = self.chain_tx.send(best);
+                    self.dispatch_active_chain(best, true);
                     self.publish_active_curves();
                 }
             } else {
@@ -259,16 +279,20 @@ impl BgWorker {
                     &self.left_opt,
                     self.right_opt.as_ref(),
                 );
-                self.active_chain = cur.clone();
-                let _ = self.chain_tx.send(cur);
+                self.dispatch_active_chain(cur, true);
                 self.publish_active_curves();
             }
         }
 
         if self.shared.take_config_dirty() {
+            let prev = self.config;
             let next = self.shared.config();
-            let needs_reset = self.config.optimizer_changed(&next);
+            let needs_reset = prev.optimizer_changed(&next);
+            let newly_armed = !prev.hardware_safety.armed && next.hardware_safety.armed;
+            let safety_changed = prev.hardware_safety != next.hardware_safety
+                || prev.processing_target != next.processing_target;
             self.config = next;
+
             if needs_reset {
                 let keep = if matches!(next.optimizer.mode, OptimizerMode::FastCalibration) {
                     self.best_chain.clone()
@@ -277,6 +301,13 @@ impl BgWorker {
                 };
                 self.reinit_optimizers(keep);
             } else {
+                if newly_armed {
+                    let chain = self.active_chain.clone();
+                    self.dispatch_active_chain(chain, true);
+                }
+                if safety_changed {
+                    self.publish_hardware_status();
+                }
                 self.publish_active_curves();
             }
         }
@@ -298,11 +329,11 @@ impl BgWorker {
             )),
         };
 
-        self.active_chain =
+        let active =
             compose_stereo_chain(self.config.channel_mode, &self.left_opt, self.right_opt.as_ref());
         self.best_chain = initial;
         self.samples_since_calc = 0;
-        let _ = self.chain_tx.send(self.active_chain.clone());
+        self.dispatch_active_chain(active, true);
 
         self.shared.mutate_snapshot(|snap| {
             snap.diff_left_curve.clear();
@@ -368,7 +399,11 @@ impl BgWorker {
             self.samples_since_calc += new_samples;
         }
 
-        let needed = ANALYSIS_WINDOW_SAMPLES + SETTLING_MARGIN_SAMPLES;
+        let settling = match self.config.processing_target {
+            ProcessingTarget::LocalInline => SETTLING_MARGIN_SAMPLES,
+            ProcessingTarget::ExternalHardware => EXTERNAL_SETTLING_MARGIN_SAMPLES,
+        };
+        let needed = ANALYSIS_WINDOW_SAMPLES + settling;
         if self.samples_since_calc >= needed {
             self.evaluate_window();
         }
@@ -477,8 +512,7 @@ impl BgWorker {
                 &self.left_opt,
                 self.right_opt.as_ref(),
             );
-            self.active_chain = next_stereo.clone();
-            let _ = self.chain_tx.send(next_stereo);
+            self.dispatch_active_chain(next_stereo, false);
         } else {
             self.samples_since_calc =
                 self.samples_since_calc.saturating_sub(HOP_BETWEEN_MEASUREMENTS);
@@ -529,8 +563,7 @@ impl BgWorker {
         if let Some(next_chain) = update.next_chain {
             self.samples_since_calc = 0;
             let next_stereo = StereoFilterChain::linked(next_chain);
-            self.active_chain = next_stereo.clone();
-            let _ = self.chain_tx.send(next_stereo);
+            self.dispatch_active_chain(next_stereo, false);
         } else {
             self.samples_since_calc =
                 self.samples_since_calc.saturating_sub(HOP_BETWEEN_MEASUREMENTS);
@@ -559,6 +592,81 @@ impl BgWorker {
             snap.signal_rms = signal_rms;
         });
         self.publish_active_curves();
+    }
+
+    fn dispatch_active_chain(&mut self, chain: StereoFilterChain, force_hw: bool) {
+        let _ = self.chain_tx.send(chain.clone());
+        self.active_chain = chain;
+
+        if !matches!(self.config.processing_target, ProcessingTarget::ExternalHardware) {
+            return;
+        }
+        let safety = self.config.hardware_safety;
+        if !safety.armed {
+            self.publish_hardware_status();
+            return;
+        }
+
+        let min_interval = Duration::from_millis(u64::from(safety.min_update_interval_ms));
+        let now = Instant::now();
+        if !force_hw
+            && !min_interval.is_zero()
+            && self.last_hw_push.is_some_and(|prev| now.duration_since(prev) < min_interval)
+        {
+            return;
+        }
+
+        let safe_chain = sanitize_chain_for_hardware(&self.active_chain, safety);
+        if let Some(sink) = self.hardware_sink.as_mut() {
+            match sink.apply_chain(&safe_chain) {
+                Ok(()) => {
+                    self.hardware_updates += 1;
+                    self.last_hw_push = Some(now);
+                    self.last_hw_error = None;
+                }
+                Err(err) => {
+                    self.last_hw_error = Some(err);
+                }
+            }
+        }
+        self.publish_hardware_status();
+    }
+
+    fn sync_hardware_bypass(&mut self, bypassed: bool) {
+        if !matches!(self.config.processing_target, ProcessingTarget::ExternalHardware)
+            || !self.config.hardware_safety.armed
+        {
+            return;
+        }
+        if let Some(sink) = self.hardware_sink.as_mut() {
+            match sink.set_bypass(bypassed) {
+                Ok(()) => self.last_hw_error = None,
+                Err(err) => self.last_hw_error = Some(err),
+            }
+        }
+        self.publish_hardware_status();
+    }
+
+    fn publish_hardware_status(&self) {
+        let status = match self.config.processing_target {
+            ProcessingTarget::LocalInline => None,
+            ProcessingTarget::ExternalHardware => {
+                let target_name = self
+                    .hardware_sink
+                    .as_ref()
+                    .map_or_else(|| "Unassigned External Amp".to_owned(), |s| s.name().to_owned());
+                Some(HardwareSinkStatus {
+                    target_name,
+                    armed: self.config.hardware_safety.armed,
+                    applied_updates: self.hardware_updates,
+                    bypassed: self.was_bypassed,
+                    last_error: self.last_hw_error.clone(),
+                })
+            }
+        };
+        self.shared.mutate_snapshot(|snap| {
+            snap.hardware_status = status;
+        });
     }
 
     fn publish_best_snapshot(&self) {

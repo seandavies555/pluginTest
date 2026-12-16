@@ -40,6 +40,10 @@ done
 
 cd "$repo_root"
 
+# shellcheck source=scripts/setup-asio-env.sh
+source "$here/setup-asio-env.sh"
+setup_windows_asio_env "$repo_root"
+
 host_os=$(uname -s)
 case "$host_os" in
     MINGW*|MSYS*|CYGWIN*)

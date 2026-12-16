@@ -1,5 +1,6 @@
 use crate::bg::BgWorker;
 use crate::config::MAX_FILTERS_PER_CHAIN;
+use crate::hardware::HardwareEqSink;
 use crate::queue::{AUDIO_QUEUE_CAPACITY, AudioChunkProducer, audio_chunk_queue};
 use crate::state::{EngineCommand, EngineShared};
 use audai_dsp::chain::{FilterChainTaps, StereoFilterChain};
@@ -136,6 +137,12 @@ pub struct RtEngine {
     filter_processor: StereoFilterProcessor,
 }
 
+pub struct HeadlessOptions {
+    pub initial_chain: Option<StereoFilterChain>,
+    pub seed: Option<u64>,
+    pub hardware_sink: Option<Box<dyn HardwareEqSink>>,
+}
+
 impl RtEngine {
     pub fn spawn(
         sample_rate: f32,
@@ -144,6 +151,26 @@ impl RtEngine {
         max_block_size: usize,
         shared: Arc<EngineShared>,
         initial_chain: Option<StereoFilterChain>,
+    ) -> Self {
+        Self::spawn_with_hardware(
+            sample_rate,
+            num_main_channels,
+            num_aux_channels,
+            max_block_size,
+            shared,
+            initial_chain,
+            None,
+        )
+    }
+
+    pub fn spawn_with_hardware(
+        sample_rate: f32,
+        num_main_channels: usize,
+        num_aux_channels: usize,
+        max_block_size: usize,
+        shared: Arc<EngineShared>,
+        initial_chain: Option<StereoFilterChain>,
+        hardware_sink: Option<Box<dyn HardwareEqSink>>,
     ) -> Self {
         shared.reset_shutdown();
         let main_ch = num_main_channels.max(1);
@@ -170,6 +197,7 @@ impl RtEngine {
                 Some(recycle_rx),
                 initial_chain,
                 None,
+                hardware_sink,
             );
             worker.run_loop();
         });
@@ -192,6 +220,24 @@ impl RtEngine {
         initial_chain: Option<StereoFilterChain>,
         seed: Option<u64>,
     ) -> (Self, BgWorker) {
+        Self::new_headless_with_options(
+            sample_rate,
+            num_main_channels,
+            num_aux_channels,
+            max_block_size,
+            shared,
+            HeadlessOptions { initial_chain, seed, hardware_sink: None },
+        )
+    }
+
+    pub fn new_headless_with_options(
+        sample_rate: f32,
+        num_main_channels: usize,
+        num_aux_channels: usize,
+        max_block_size: usize,
+        shared: Arc<EngineShared>,
+        options: HeadlessOptions,
+    ) -> (Self, BgWorker) {
         shared.reset_shutdown();
         let main_ch = num_main_channels.max(1);
         let aux_ch = num_aux_channels.max(1);
@@ -213,8 +259,9 @@ impl RtEngine {
             chain_tx,
             cmd_rx,
             Some(recycle_rx),
-            initial_chain,
-            seed,
+            options.initial_chain,
+            options.seed,
+            options.hardware_sink,
         );
 
         let rt = Self {
@@ -264,7 +311,9 @@ impl RtEngine {
             chunk.aux_samples = if copied_aux > 0 { aux_samples } else { 0 };
         });
 
-        self.filter_processor.process(main_io);
+        if !self.shared.is_external_eq() {
+            self.filter_processor.process(main_io);
+        }
     }
 }
 

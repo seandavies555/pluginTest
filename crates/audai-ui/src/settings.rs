@@ -2,6 +2,7 @@ use crate::{COLOR_BLUE, COLOR_TEXT, COLOR_TEXT_MUTED, UiActions, UiCommand};
 use audai_dsp::chain::ChannelMode;
 use audai_dsp::optimizer::OptimizerMode;
 use audai_engine::config::{EngineConfig, MAX_DELAY_MS, MAX_FILTERS_PER_CHAIN};
+use audai_engine::hardware::ProcessingTarget;
 use audai_engine::state::UiSnapshot;
 use egui::{RichText, ScrollArea, Slider, Ui};
 
@@ -76,35 +77,58 @@ pub fn draw(
         });
         ui.add_space(8.0);
 
-        match config.optimizer.mode {
-            OptimizerMode::FastCalibration => {
-                ui.label(RichText::new("Fast Calibration").strong().size(11.0).color(COLOR_BLUE));
-                ui.add(
-                    Slider::new(&mut config.optimizer.calibration_frames, 1..=16)
-                        .text("Avg Frames"),
-                );
-            }
-            OptimizerMode::Genetic => {
-                ui.label(RichText::new("Genetic Algorithm").strong().size(11.0).color(COLOR_BLUE));
-                ui.add(
-                    Slider::new(&mut config.optimizer.ga_chains_per_generation, 2..=60)
-                        .text("Chains/Gen"),
-                );
-                ui.add(
-                    Slider::new(&mut config.optimizer.ga_scores_needed, 1..=20)
-                        .text("Scores Needed"),
-                );
-                ui.add(
-                    Slider::new(&mut config.optimizer.ga_promotion_percentage, 0.05..=0.8)
-                        .step_by(0.05)
-                        .text("Promotion"),
-                );
-                ui.add(
-                    Slider::new(&mut config.optimizer.ga_random_percentage, 0.0..=0.5)
-                        .step_by(0.05)
-                        .text("Random Pool"),
-                );
-            }
+        if matches!(config.processing_target, ProcessingTarget::ExternalHardware) {
+            draw_hardware_safety(ui, config);
         }
+
+        draw_optimizer_settings(ui, config);
     });
+}
+
+fn draw_hardware_safety(ui: &mut Ui, config: &mut EngineConfig) {
+    ui.label(RichText::new("External Hardware Safety").strong().size(11.0).color(COLOR_BLUE));
+    ui.checkbox(&mut config.hardware_safety.armed, "Arm External EQ Output");
+    ui.add(
+        Slider::new(&mut config.hardware_safety.max_boost_db, 0.0..=6.0)
+            .step_by(0.5)
+            .suffix(" dB")
+            .text("HW Boost Cap"),
+    );
+    ui.add(
+        Slider::new(&mut config.hardware_safety.min_update_interval_ms, 50..=2000)
+            .suffix(" ms")
+            .text("Push Interval"),
+    );
+    ui.add_space(8.0);
+}
+
+fn draw_optimizer_settings(ui: &mut Ui, config: &mut EngineConfig) {
+    match config.optimizer.mode {
+        OptimizerMode::FastCalibration => {
+            ui.label(RichText::new("Fast Calibration").strong().size(11.0).color(COLOR_BLUE));
+            ui.add(
+                Slider::new(&mut config.optimizer.calibration_frames, 1..=16).text("Avg Frames"),
+            );
+        }
+        OptimizerMode::Genetic => {
+            ui.label(RichText::new("Genetic Algorithm").strong().size(11.0).color(COLOR_BLUE));
+            ui.add(
+                Slider::new(&mut config.optimizer.ga_chains_per_generation, 2..=60)
+                    .text("Chains/Gen"),
+            );
+            ui.add(
+                Slider::new(&mut config.optimizer.ga_scores_needed, 1..=20).text("Scores Needed"),
+            );
+            ui.add(
+                Slider::new(&mut config.optimizer.ga_promotion_percentage, 0.05..=0.8)
+                    .step_by(0.05)
+                    .text("Promotion"),
+            );
+            ui.add(
+                Slider::new(&mut config.optimizer.ga_random_percentage, 0.0..=0.5)
+                    .step_by(0.05)
+                    .text("Random Pool"),
+            );
+        }
+    }
 }

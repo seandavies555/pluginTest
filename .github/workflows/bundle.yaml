@@ -15,11 +15,13 @@ jobs:
           cache-all-crates: true
           cache-on-failure: true
 
-      - name: Cache xwin
+      - name: Cache xwin and ASIO SDK
         uses: actions/cache@v4
         with:
-          path: .xwin-cache
-          key: xwin-cache
+          path: |
+            .xwin-cache
+            .asio-sdk
+          key: xwin-asio-cache-v1
 
       - name: apt update
         run: sudo apt update

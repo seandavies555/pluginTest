@@ -1,4 +1,5 @@
 use crate::config::EngineConfig;
+use crate::hardware::{HardwareSinkStatus, ProcessingTarget};
 use audai_dsp::FreqValue;
 use audai_dsp::chain::StereoFilterChain;
 use audai_dsp::optimizer::OptimizerProgress;
@@ -25,6 +26,7 @@ pub struct UiSnapshot {
     pub progress: OptimizerProgress,
     pub detected_delay_ms: Option<f32>,
     pub signal_rms: f32,
+    pub hardware_status: Option<HardwareSinkStatus>,
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +40,7 @@ pub struct EngineShared {
     config: RwLock<EngineConfig>,
     bypass: AtomicBool,
     paused: AtomicBool,
+    external_eq: AtomicBool,
     config_dirty: AtomicBool,
     shutdown: AtomicBool,
     snapshot: Mutex<UiSnapshot>,
@@ -49,6 +52,10 @@ impl EngineShared {
         Arc::new(Self {
             bypass: AtomicBool::new(initial_config.bypass),
             paused: AtomicBool::new(initial_config.paused),
+            external_eq: AtomicBool::new(matches!(
+                initial_config.processing_target,
+                ProcessingTarget::ExternalHardware
+            )),
             config: RwLock::new(initial_config),
             config_dirty: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
@@ -70,6 +77,10 @@ impl EngineShared {
 
         self.bypass.store(after.bypass, Ordering::Release);
         self.paused.store(after.paused, Ordering::Release);
+        self.external_eq.store(
+            matches!(after.processing_target, ProcessingTarget::ExternalHardware),
+            Ordering::Release,
+        );
         if before != after {
             self.config_dirty.store(true, Ordering::Release);
         }
@@ -85,6 +96,10 @@ impl EngineShared {
 
     pub fn is_paused(&self) -> bool {
         self.paused.load(Ordering::Acquire)
+    }
+
+    pub fn is_external_eq(&self) -> bool {
+        self.external_eq.load(Ordering::Acquire)
     }
 
     pub fn take_config_dirty(&self) -> bool {

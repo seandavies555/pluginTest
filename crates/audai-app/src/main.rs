@@ -7,11 +7,15 @@ use audai_ui::{
     AudaiUiState, COLOR_BORDER, COLOR_GREEN, COLOR_PANEL, COLOR_RED, COLOR_TEXT, COLOR_TEXT_MUTED,
     UiCommand, configure_theme, draw_audai_ui,
 };
-use audio_io::{ActiveAudioSession, AudioDeviceInventory, StandaloneAudioMode};
+use audio_io::{
+    ActiveAudioSession, AudioDeviceInventory, AudioRoutingConfig, ChannelPair, DeviceInfo,
+    StandaloneAudioMode,
+};
 use eframe::glow::Context as GlowContext;
 use eframe::{CreationContext, NativeOptions};
 use egui::{
-    CentralPanel, ComboBox, CornerRadius, Frame, Margin, RichText, Stroke, Vec2, ViewportBuilder,
+    CentralPanel, ComboBox, CornerRadius, Frame, Margin, RichText, Stroke, Ui, Vec2,
+    ViewportBuilder,
 };
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -24,10 +28,8 @@ use std::time::Duration;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct PersistedAppState {
     config: EngineConfig,
-    audio_mode: StandaloneAudioMode,
-    output_device: Option<String>,
-    mic_device: Option<String>,
-    ref_device: Option<String>,
+    #[serde(default)]
+    routing: AudioRoutingConfig,
     learned_chain: Option<StereoFilterChain>,
 }
 
@@ -61,10 +63,7 @@ struct AudaiStandaloneApp {
     shared: Arc<EngineShared>,
     ui_state: AudaiUiState,
     inventory: AudioDeviceInventory,
-    audio_mode: StandaloneAudioMode,
-    output_device: Option<String>,
-    mic_device: Option<String>,
-    ref_device: Option<String>,
+    routing: AudioRoutingConfig,
     learned_chain: Option<StereoFilterChain>,
     session: Option<ActiveAudioSession>,
 }
@@ -73,40 +72,43 @@ impl AudaiStandaloneApp {
     fn new(cc: &CreationContext<'_>) -> Self {
         configure_theme(&cc.egui_ctx);
         let persisted = load_app_state();
-        let inventory = AudioDeviceInventory::scan();
+        let mut routing = persisted.routing;
+        let inventory = AudioDeviceInventory::scan(routing.host_name.as_deref());
+        routing.host_name = Some(inventory.active_host.clone());
+        sync_default_devices(&inventory, &mut routing);
 
-        let output_device = persisted.output_device.or_else(|| inventory.outputs.first().cloned());
-        let mic_device = persisted.mic_device.or_else(|| inventory.inputs.first().cloned());
-        let ref_device = persisted.ref_device.or_else(|| inventory.inputs.first().cloned());
         let shared = EngineShared::new(persisted.config);
 
         Self {
             shared,
             ui_state: AudaiUiState::default(),
             inventory,
-            audio_mode: persisted.audio_mode,
-            output_device,
-            mic_device,
-            ref_device,
+            routing,
             learned_chain: persisted.learned_chain,
             session: None,
         }
     }
 
+    fn rescan_devices(&mut self) {
+        self.inventory = AudioDeviceInventory::scan(self.routing.host_name.as_deref());
+        self.routing.host_name = Some(self.inventory.active_host.clone());
+        sync_default_devices(&self.inventory, &mut self.routing);
+    }
+
     fn start_audio(&mut self) {
         self.session = None;
         match ActiveAudioSession::start(
-            self.audio_mode,
-            self.output_device.as_deref(),
-            self.mic_device.as_deref(),
-            self.ref_device.as_deref(),
+            &self.routing,
             self.shared.clone(),
             self.learned_chain.clone(),
         ) {
             Ok(session) => {
-                self.ui_state.status_banner =
-                    Some(format!("Audio running at {:.0} Hz", session.sample_rate));
+                self.ui_state.status_banner = Some(format!(
+                    "Audio running ({}) at {:.0} Hz",
+                    session.host_label, session.sample_rate
+                ));
                 self.session = Some(session);
+                self.persist_now();
             }
             Err(err) => {
                 self.ui_state.status_banner = Some(format!("Audio start failed: {err}"));
@@ -122,62 +124,112 @@ impl AudaiStandaloneApp {
     fn persist_now(&self) {
         save_app_state(&PersistedAppState {
             config: self.shared.config(),
-            audio_mode: self.audio_mode,
-            output_device: self.output_device.clone(),
-            mic_device: self.mic_device.clone(),
-            ref_device: self.ref_device.clone(),
+            routing: self.routing.clone(),
             learned_chain: self.learned_chain.clone(),
         });
     }
 
-    fn draw_audio_io_bar(&mut self, ui: &mut egui::Ui) {
+    fn draw_audio_io_bar(&mut self, ui: &mut Ui) {
+        let prev_routing = self.routing.clone();
+
         Frame::new()
             .fill(COLOR_PANEL)
             .corner_radius(CornerRadius::same(4))
             .stroke(Stroke::new(1.0_f32, COLOR_BORDER))
             .inner_margin(Margin::symmetric(10, 6))
             .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let running = self.session.is_some();
-                    let label = if running { "■ Stop Audio" } else { "▶ Start Audio" };
-                    let color = if running { COLOR_RED } else { COLOR_GREEN };
-                    if ui.button(RichText::new(label).strong().color(color)).clicked() {
-                        if running {
-                            self.stop_audio();
-                        } else {
-                            self.start_audio();
-                        }
-                    }
-
-                    ui.separator();
-                    ui.label(RichText::new("Routing:").size(11.0).color(COLOR_TEXT_MUTED));
-                    let prev_mode = self.audio_mode;
-                    ui.selectable_value(
-                        &mut self.audio_mode,
-                        StandaloneAudioMode::PinkNoiseCalibration,
-                        "Pink Noise Cal",
-                    );
-                    ui.selectable_value(
-                        &mut self.audio_mode,
-                        StandaloneAudioMode::LivePassthrough,
-                        "Live Passthrough",
-                    );
-
-                    device_picker(ui, "Out", &self.inventory.outputs, &mut self.output_device);
-                    device_picker(ui, "Mic", &self.inventory.inputs, &mut self.mic_device);
-                    if matches!(self.audio_mode, StandaloneAudioMode::LivePassthrough) {
-                        device_picker(ui, "Ref", &self.inventory.inputs, &mut self.ref_device);
-                    }
-
-                    if ui.small_button("↻").on_hover_text("Rescan audio devices").clicked() {
-                        self.inventory = AudioDeviceInventory::scan();
-                    }
-
-                    if prev_mode != self.audio_mode && self.session.is_some() {
-                        self.start_audio();
-                    }
-                });
+                self.draw_audio_primary_row(ui);
+                ui.add_space(4.0);
+                self.draw_audio_device_row(ui);
             });
+
+        if self.routing.host_name != prev_routing.host_name {
+            self.session = None;
+            self.routing.output_device = None;
+            self.routing.mic_device = None;
+            self.routing.ref_device = None;
+            self.rescan_devices();
+            self.persist_now();
+        } else if self.routing != prev_routing {
+            self.persist_now();
+            if self.session.is_some() {
+                self.start_audio();
+            }
+        }
+    }
+
+    fn draw_audio_primary_row(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            let running = self.session.is_some();
+            let label = if running { "■ Stop Audio" } else { "▶ Start Audio" };
+            let color = if running { COLOR_RED } else { COLOR_GREEN };
+            if ui.button(RichText::new(label).strong().color(color)).clicked() {
+                if running {
+                    self.stop_audio();
+                } else {
+                    self.start_audio();
+                }
+            }
+
+            ui.separator();
+            host_picker(ui, &self.inventory.hosts, &mut self.routing.host_name);
+
+            ui.separator();
+            ui.label(RichText::new("Mode:").size(11.0).color(COLOR_TEXT_MUTED));
+            ui.selectable_value(
+                &mut self.routing.mode,
+                StandaloneAudioMode::PinkNoiseCalibration,
+                "Pink Noise Cal",
+            );
+            ui.selectable_value(
+                &mut self.routing.mode,
+                StandaloneAudioMode::LivePassthrough,
+                "Live Passthrough",
+            );
+            ui.selectable_value(
+                &mut self.routing.mode,
+                StandaloneAudioMode::ExternalAmpTap,
+                "External Amp (Dante Tap)",
+            );
+
+            if matches!(self.routing.mode, StandaloneAudioMode::ExternalAmpTap) {
+                ui.checkbox(&mut self.routing.tap_send_pink_noise, "Emit Pink Noise")
+                    .on_hover_text("Optionally send calibration pink noise out over Dante/output");
+            }
+
+            if ui.small_button("↻").on_hover_text("Rescan audio devices").clicked() {
+                self.rescan_devices();
+            }
+        });
+    }
+
+    fn draw_audio_device_row(&mut self, ui: &mut Ui) {
+        let needs_out = !matches!(self.routing.mode, StandaloneAudioMode::ExternalAmpTap)
+            || self.routing.tap_send_pink_noise;
+        let needs_ref = matches!(
+            self.routing.mode,
+            StandaloneAudioMode::LivePassthrough | StandaloneAudioMode::ExternalAmpTap
+        );
+
+        ui.horizontal_wrapped(|ui| {
+            if needs_out {
+                device_picker(ui, "Out", &self.inventory.outputs, &mut self.routing.output_device);
+                let out_max = self.inventory.output_channels(self.routing.output_device.as_deref());
+                channel_pair_picker(ui, "out_ch", out_max, &mut self.routing.out_channels);
+                ui.separator();
+            }
+
+            if needs_ref {
+                device_picker(ui, "Ref", &self.inventory.inputs, &mut self.routing.ref_device);
+                let ref_max = self.inventory.input_channels(self.routing.ref_device.as_deref());
+                channel_pair_picker(ui, "ref_ch", ref_max, &mut self.routing.ref_channels);
+                ui.separator();
+            }
+
+            device_picker(ui, "Mic", &self.inventory.inputs, &mut self.routing.mic_device);
+            let mic_max = self.inventory.input_channels(self.routing.mic_device.as_deref());
+            channel_pair_picker(ui, "mic_ch", mic_max, &mut self.routing.mic_channels);
+        });
     }
 
     fn handle_export(&mut self, snapshot: &UiSnapshot, cfg: &EngineConfig) {
@@ -226,19 +278,73 @@ impl AudaiStandaloneApp {
     }
 }
 
-fn device_picker(
-    ui: &mut egui::Ui,
-    label: &str,
-    devices: &[String],
-    selected: &mut Option<String>,
-) {
+fn sync_default_devices(inventory: &AudioDeviceInventory, routing: &mut AudioRoutingConfig) {
+    let valid_out = routing
+        .output_device
+        .as_deref()
+        .is_some_and(|n| inventory.outputs.iter().any(|d| d.name == n));
+    if !valid_out {
+        routing.output_device = inventory.outputs.first().map(|d| d.name.clone());
+    }
+
+    let valid_mic =
+        routing.mic_device.as_deref().is_some_and(|n| inventory.inputs.iter().any(|d| d.name == n));
+    if !valid_mic {
+        routing.mic_device = inventory.inputs.first().map(|d| d.name.clone());
+    }
+
+    let valid_ref =
+        routing.ref_device.as_deref().is_some_and(|n| inventory.inputs.iter().any(|d| d.name == n));
+    if !valid_ref {
+        routing.ref_device = inventory.inputs.first().map(|d| d.name.clone());
+    }
+}
+
+fn host_picker(ui: &mut Ui, hosts: &[String], selected: &mut Option<String>) {
+    let preview = selected.as_deref().unwrap_or("Default");
+    ComboBox::from_id_salt("audio-host")
+        .selected_text(RichText::new(format!("API: {preview}")).size(11.0).color(COLOR_TEXT))
+        .width(105.0)
+        .show_ui(ui, |ui| {
+            for h in hosts {
+                ui.selectable_value(selected, Some(h.clone()), h);
+            }
+        });
+}
+
+fn device_picker(ui: &mut Ui, label: &str, devices: &[DeviceInfo], selected: &mut Option<String>) {
     let preview = selected.as_deref().unwrap_or("Default");
     ComboBox::from_id_salt(label)
         .selected_text(RichText::new(format!("{label}: {preview}")).size(11.0).color(COLOR_TEXT))
-        .width(135.0)
+        .width(155.0)
         .show_ui(ui, |ui| {
             for dev in devices {
-                ui.selectable_value(selected, Some(dev.clone()), dev);
+                let display = format!("{} ({} ch)", dev.name, dev.channels);
+                ui.selectable_value(selected, Some(dev.name.clone()), display);
+            }
+        });
+}
+
+fn channel_pair_picker(ui: &mut Ui, id_prefix: &str, max_channels: u16, pair: &mut ChannelPair) {
+    let limit = max_channels.max(1);
+    pair.left = pair.left.min(limit - 1);
+    pair.right = pair.right.min(limit - 1);
+
+    ComboBox::from_id_salt(format!("{id_prefix}_l"))
+        .selected_text(RichText::new(format!("L:{}", pair.left + 1)).size(10.5).color(COLOR_TEXT))
+        .width(46.0)
+        .show_ui(ui, |ui| {
+            for ch in 0..limit {
+                ui.selectable_value(&mut pair.left, ch, format!("Ch {}", ch + 1));
+            }
+        });
+
+    ComboBox::from_id_salt(format!("{id_prefix}_r"))
+        .selected_text(RichText::new(format!("R:{}", pair.right + 1)).size(10.5).color(COLOR_TEXT))
+        .width(46.0)
+        .show_ui(ui, |ui| {
+            for ch in 0..limit {
+                ui.selectable_value(&mut pair.right, ch, format!("Ch {}", ch + 1));
             }
         });
 }
@@ -297,8 +403,8 @@ fn main() -> eframe::Result<()> {
     let options = NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title("Audai — Autonomous Room Correction")
-            .with_inner_size(Vec2::new(1000.0, 700.0))
-            .with_min_inner_size(Vec2::new(820.0, 580.0)),
+            .with_inner_size(Vec2::new(1060.0, 720.0))
+            .with_min_inner_size(Vec2::new(860.0, 600.0)),
         ..NativeOptions::default()
     };
 

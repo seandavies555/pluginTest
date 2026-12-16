@@ -76,6 +76,9 @@ for target in "${target_list[@]}"; do
             ;;
         windows)
             echo "==> Building Audai VST3 + Standalone for Windows (x86_64-pc-windows-msvc)..."
+            # shellcheck source=scripts/setup-asio-env.sh
+            source "$here/setup-asio-env.sh"
+            setup_windows_asio_env "$repo_root"
             cargo xtask bundle audai-vst3 --target x86_64-pc-windows-msvc $profile_flag
             cargo xwin build -p audai-app --target x86_64-pc-windows-msvc $profile_flag
             cp -f "target/x86_64-pc-windows-msvc/$profile_dir/audai-app.exe" target/bundled/audai-app-windows-x86_64.exe

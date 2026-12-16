@@ -74,7 +74,7 @@ audai-engine = { path = "crates/audai-engine" }
 audai-ui = { path = "crates/audai-ui" }
 cargo_metadata = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }
-cpal = "0.18.2"
+cpal = { version = "0.18.2", features = ["asio"] }
 # Pinned to 0.31.1 to match `nih_plug_egui` (`egui-baseview 0.5`) so VST3 and standalone share one `egui`
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 egui = { version = "0.31.1", default-features = false }

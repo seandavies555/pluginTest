@@ -204,6 +204,7 @@ mod tests {
     use crate::bg_thread::BUFFER_SIZE;
     use circular_buffer::CircularBuffer;
     use rust_dsp::{dbfs_to_linear, linear_to_dbfs};
+    use std::f32::consts::SQRT_2;
 
     #[test]
     fn test_fft_with_known_sine_wave() {
@@ -220,7 +221,7 @@ mod tests {
 
         let (result, rms) = fft_mgr.fft_with_smoothing(buffer.as_slices());
         assert!(!result.is_empty(), "FFT result should not be empty");
-        assert!((rms - AMPLITUDE / std::f32::consts::SQRT_2).abs() < 0.01);
+        assert!((rms - AMPLITUDE / SQRT_2).abs() < 0.01);
 
         let peak = result
             .iter()

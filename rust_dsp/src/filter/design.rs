@@ -2,6 +2,7 @@ use num::Complex;
 use rand::Rng;
 use rand_distr::Normal;
 use serde::{Deserialize, Serialize};
+use std::f64::consts::TAU;
 use uuid::Uuid;
 
 /// Maximum frequency a bell filter should have as its Fc
@@ -61,7 +62,7 @@ pub enum FilterType {
 
 impl FilterDesign {
     pub fn get_response_at_f(&self, freq: f32) -> f32 {
-        let omega = -std::f64::consts::TAU * (freq as f64) / (self.sample_rate as f64);
+        let omega = -TAU * f64::from(freq) / f64::from(self.sample_rate);
         let z_inv = Complex::from_polar(1.0, omega);
         let z_inv2 = z_inv * z_inv;
 
@@ -94,9 +95,7 @@ impl FilterDesign {
         }
         true
     }
-}
 
-impl FilterDesign {
     /// Generate a new random bell filter using the given sample rate.
     /// `fc` and `q` are sampled log-uniformly so every octave and Q-decade has equal probability;
     /// `gain` is sampled uniformly in dB between `GAIN_MIN` and `GAIN_MAX`.
@@ -136,11 +135,11 @@ impl FilterDesign {
         let clamped_freq = freq.clamp(1.0, safe_sr * 0.49);
         let clamped_q = q.max(0.05);
 
-        let a: f64 = 10.0_f64.powf((gain as f64) / 40.0);
-        let omega: f64 = (std::f64::consts::TAU * (clamped_freq as f64)) / (safe_sr as f64);
+        let a: f64 = 10.0_f64.powf(f64::from(gain) / 40.0);
+        let omega: f64 = (TAU * f64::from(clamped_freq)) / f64::from(safe_sr);
         let tsin: f64 = omega.sin();
         let tcos: f64 = omega.cos();
-        let alpha: f64 = tsin / ((clamped_q as f64) * 2.0);
+        let alpha: f64 = tsin / (f64::from(clamped_q) * 2.0);
 
         // https://www.w3.org/TR/audio-eq-cookbook/
         let (a0, a1, a2, b0, b1, b2) = match filter_type {

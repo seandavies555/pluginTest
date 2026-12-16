@@ -9,7 +9,7 @@ use rust_dsp::FreqValue;
 use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::design::{FC_MAX, FC_MIN, FilterDesign};
 use std::collections::HashMap;
-use std::fmt::Display;
+use std::fmt::{self, Display};
 use std::sync::mpsc::SendError;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
@@ -445,7 +445,7 @@ pub enum FilterZoneError {
 }
 
 impl Display for FilterZoneError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::FailedToGetIndexOfChain(uuid) => {
                 write!(f, "get index of chain {uuid}")

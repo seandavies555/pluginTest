@@ -420,6 +420,39 @@ fn param_row<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &Param
     ui.add_space(6.0);
 }
 
+struct SpectrumPlotTransform {
+    plot_rect: Rect,
+    log_min: f32,
+    log_max: f32,
+}
+
+impl SpectrumPlotTransform {
+    fn new(plot_rect: Rect) -> Self {
+        Self { plot_rect, log_min: MIN_FREQ.log10(), log_max: MAX_FREQ.log10() }
+    }
+
+    fn freq_to_x(&self, freq: f32) -> f32 {
+        let lf = freq.clamp(MIN_FREQ, MAX_FREQ).log10();
+        self.plot_rect.left()
+            + ((lf - self.log_min) / (self.log_max - self.log_min)) * self.plot_rect.width()
+    }
+
+    fn x_to_freq(&self, x: f32) -> f32 {
+        let norm = ((x - self.plot_rect.left()) / self.plot_rect.width()).clamp(0.0, 1.0);
+        10.0_f32.powf(self.log_min + norm * (self.log_max - self.log_min))
+    }
+
+    fn db_to_y(&self, db: f32) -> f32 {
+        let clamped = db.clamp(MIN_DB, MAX_DB);
+        self.plot_rect.bottom() - ((clamped - MIN_DB) / (MAX_DB - MIN_DB)) * self.plot_rect.height()
+    }
+
+    fn y_to_db(&self, y: f32) -> f32 {
+        let norm = ((self.plot_rect.bottom() - y) / self.plot_rect.height()).clamp(0.0, 1.0);
+        MIN_DB + norm * (MAX_DB - MIN_DB)
+    }
+}
+
 fn draw_spectrum_graph(ui: &mut egui::Ui, state: &mut UiState) {
     // Interactive legend toggles along the top of the plot
     ui.horizontal(|ui| {
@@ -435,46 +468,35 @@ fn draw_spectrum_graph(ui: &mut egui::Ui, state: &mut UiState) {
     let (rect, response) =
         ui.allocate_exact_size(avail.max(Vec2::new(200.0, 160.0)), Sense::hover());
     let painter = ui.painter_at(rect);
-
     painter.rect_filled(rect, CornerRadius::same(4), COLOR_PLOT_BG);
 
-    let pad_left = 48.0;
-    let pad_right = 18.0;
-    let pad_top = 14.0;
-    let pad_bottom = 32.0;
-
     let plot_rect = Rect::from_min_max(
-        pos2(rect.left() + pad_left, rect.top() + pad_top),
-        pos2(rect.right() - pad_right, rect.bottom() - pad_bottom),
+        pos2(rect.left() + 48.0, rect.top() + 14.0),
+        pos2(rect.right() - 18.0, rect.bottom() - 32.0),
     );
     if plot_rect.width() <= 10.0 || plot_rect.height() <= 10.0 {
         return;
     }
 
-    let log_min = MIN_FREQ.log10();
-    let log_max = MAX_FREQ.log10();
+    let xform = SpectrumPlotTransform::new(plot_rect);
+    draw_spectrum_grid(&painter, rect, &xform);
 
-    let freq_to_x = |freq: f32| -> f32 {
-        let lf = freq.clamp(MIN_FREQ, MAX_FREQ).log10();
-        plot_rect.left() + ((lf - log_min) / (log_max - log_min)) * plot_rect.width()
-    };
-    let x_to_freq = |x: f32| -> f32 {
-        let norm = ((x - plot_rect.left()) / plot_rect.width()).clamp(0.0, 1.0);
-        10.0_f32.powf(log_min + norm * (log_max - log_min))
-    };
-    let db_to_y = |db: f32| -> f32 {
-        let clamped = db.clamp(MIN_DB, MAX_DB);
-        plot_rect.bottom() - ((clamped - MIN_DB) / (MAX_DB - MIN_DB)) * plot_rect.height()
-    };
-    let y_to_db = |y: f32| -> f32 {
-        let norm = ((plot_rect.bottom() - y) / plot_rect.height()).clamp(0.0, 1.0);
-        MIN_DB + norm * (MAX_DB - MIN_DB)
-    };
+    let plot_painter = painter.with_clip_rect(plot_rect);
+    draw_spectrum_traces(&plot_painter, state, &xform);
 
-    // Vertical log-frequency grid lines
+    if let Some(pointer) = response.hover_pos()
+        && plot_rect.contains(pointer)
+    {
+        draw_spectrum_hover(&painter, &plot_painter, state, &xform, pointer);
+    }
+}
+
+fn draw_spectrum_grid(painter: &egui::Painter, outer_rect: Rect, xform: &SpectrumPlotTransform) {
+    let plot_rect = xform.plot_rect;
+
     let freqs = [32.0, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
     for freq in freqs {
-        let x = freq_to_x(freq);
+        let x = xform.freq_to_x(freq);
         painter.line_segment(
             [pos2(x, plot_rect.top()), pos2(x, plot_rect.bottom())],
             Stroke::new(1.0_f32, COLOR_GRID),
@@ -493,9 +515,8 @@ fn draw_spectrum_graph(ui: &mut egui::Ui, state: &mut UiState) {
         );
     }
 
-    // Horizontal dB grid lines
     for db in [-20, -15, -10, -5, 0, 5, 10] {
-        let y = db_to_y(db as f32);
+        let y = xform.db_to_y(db as f32);
         let stroke = if db == 0 {
             Stroke::new(1.0_f32, Color32::from_rgb(72, 79, 88))
         } else {
@@ -511,7 +532,6 @@ fn draw_spectrum_graph(ui: &mut egui::Ui, state: &mut UiState) {
         );
     }
 
-    // Plot border & axis label
     painter.rect_stroke(
         plot_rect,
         CornerRadius::ZERO,
@@ -519,29 +539,29 @@ fn draw_spectrum_graph(ui: &mut egui::Ui, state: &mut UiState) {
         egui::StrokeKind::Inside,
     );
     painter.text(
-        pos2(plot_rect.center().x, rect.bottom() - 4.0),
+        pos2(plot_rect.center().x, outer_rect.bottom() - 4.0),
         Align2::CENTER_BOTTOM,
         "Frequency (Hz)",
         FontId::proportional(10.5),
         COLOR_TEXT_MUTED,
     );
+}
 
-    let plot_painter = painter.with_clip_rect(plot_rect);
+fn draw_spectrum_traces(
+    plot_painter: &egui::Painter,
+    state: &UiState,
+    xform: &SpectrumPlotTransform,
+) {
+    let freq_to_x = |f| xform.freq_to_x(f);
+    let db_to_y = |db| xform.db_to_y(db);
 
     if state.traces.diff {
-        draw_polyline(&plot_painter, &state.diff_points, COLOR_BLUE, 1.8, &freq_to_x, &db_to_y);
+        draw_polyline(plot_painter, &state.diff_points, COLOR_BLUE, 1.8, &freq_to_x, &db_to_y);
     }
     if state.traces.best {
-        draw_polyline(
-            &plot_painter,
-            &state.best_chain_points,
-            COLOR_RED,
-            2.0,
-            &freq_to_x,
-            &db_to_y,
-        );
+        draw_polyline(plot_painter, &state.best_chain_points, COLOR_RED, 2.0, &freq_to_x, &db_to_y);
         for (idx, f) in state.best_filters.iter().enumerate() {
-            let p = pos2(freq_to_x(f.freq), db_to_y(f.gain));
+            let p = pos2(xform.freq_to_x(f.freq), xform.db_to_y(f.gain));
             plot_painter.circle_filled(p, 4.0, COLOR_RED);
             plot_painter.circle_stroke(p, 4.0, Stroke::new(1.2_f32, COLOR_BG));
             plot_painter.text(
@@ -554,64 +574,61 @@ fn draw_spectrum_graph(ui: &mut egui::Ui, state: &mut UiState) {
         }
     }
     if state.traces.current {
-        draw_polyline(&plot_painter, &state.stf_points, COLOR_GREEN, 2.0, &freq_to_x, &db_to_y);
+        draw_polyline(plot_painter, &state.stf_points, COLOR_GREEN, 2.0, &freq_to_x, &db_to_y);
     }
+}
 
-    // Interactive hover crosshair + readout
-    if let Some(pointer) = response.hover_pos()
-        && plot_rect.contains(pointer)
+fn draw_spectrum_hover(
+    painter: &egui::Painter,
+    plot_painter: &egui::Painter,
+    state: &UiState,
+    xform: &SpectrumPlotTransform,
+    cursor: Pos2,
+) {
+    let plot_rect = xform.plot_rect;
+    let hair = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(201, 209, 217, 90));
+    plot_painter
+        .line_segment([pos2(cursor.x, plot_rect.top()), pos2(cursor.x, plot_rect.bottom())], hair);
+    plot_painter
+        .line_segment([pos2(plot_rect.left(), cursor.y), pos2(plot_rect.right(), cursor.y)], hair);
+
+    let freq = xform.x_to_freq(cursor.x);
+    let db = xform.y_to_db(cursor.y);
+    let freq_str =
+        if freq >= 1000.0 { format!("{:.2} kHz", freq / 1000.0) } else { format!("{freq:.0} Hz") };
+
+    let mut readout = format!("{freq_str}  |  {db:+.1} dB");
+    if state.traces.current
+        && let Some(v) = interpolate_db(&state.stf_points, freq)
     {
-        let hair = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(201, 209, 217, 90));
-        plot_painter.line_segment(
-            [pos2(pointer.x, plot_rect.top()), pos2(pointer.x, plot_rect.bottom())],
-            hair,
-        );
-        plot_painter.line_segment(
-            [pos2(plot_rect.left(), pointer.y), pos2(plot_rect.right(), pointer.y)],
-            hair,
-        );
-
-        let freq = x_to_freq(pointer.x);
-        let db = y_to_db(pointer.y);
-        let freq_str = if freq >= 1000.0 {
-            format!("{:.2} kHz", freq / 1000.0)
-        } else {
-            format!("{freq:.0} Hz")
-        };
-
-        let mut readout = format!("{freq_str}  |  {db:+.1} dB");
-        if state.traces.current
-            && let Some(v) = interpolate_db(&state.stf_points, freq)
-        {
-            let _ = write!(readout, "  |  Cur {v:+.1}dB");
-        }
-        if state.traces.best
-            && let Some(v) = interpolate_db(&state.best_chain_points, freq)
-        {
-            let _ = write!(readout, "  |  Best {v:+.1}dB");
-        }
-        if state.traces.diff
-            && let Some(v) = interpolate_db(&state.diff_points, freq)
-        {
-            let _ = write!(readout, "  |  Diff {v:+.1}dB");
-        }
-
-        let badge_pos = pos2(plot_rect.left() + 8.0, plot_rect.top() + 8.0);
-        let galley = painter.layout_no_wrap(readout, FontId::proportional(11.0), COLOR_TEXT);
-        let badge_rect = Rect::from_min_size(badge_pos, galley.size() + Vec2::new(12.0, 6.0));
-        painter.rect_filled(
-            badge_rect,
-            CornerRadius::same(3),
-            Color32::from_rgba_unmultiplied(20, 21, 24, 225),
-        );
-        painter.rect_stroke(
-            badge_rect,
-            CornerRadius::same(3),
-            Stroke::new(1.0_f32, COLOR_BORDER),
-            egui::StrokeKind::Inside,
-        );
-        painter.galley(badge_pos + Vec2::new(6.0, 3.0), galley, COLOR_TEXT);
+        let _ = write!(readout, "  |  Cur {v:+.1}dB");
     }
+    if state.traces.best
+        && let Some(v) = interpolate_db(&state.best_chain_points, freq)
+    {
+        let _ = write!(readout, "  |  Best {v:+.1}dB");
+    }
+    if state.traces.diff
+        && let Some(v) = interpolate_db(&state.diff_points, freq)
+    {
+        let _ = write!(readout, "  |  Diff {v:+.1}dB");
+    }
+
+    let badge_pos = pos2(plot_rect.left() + 8.0, plot_rect.top() + 8.0);
+    let galley = painter.layout_no_wrap(readout, FontId::proportional(11.0), COLOR_TEXT);
+    let badge_rect = Rect::from_min_size(badge_pos, galley.size() + Vec2::new(12.0, 6.0));
+    painter.rect_filled(
+        badge_rect,
+        CornerRadius::same(3),
+        Color32::from_rgba_unmultiplied(20, 21, 24, 225),
+    );
+    painter.rect_stroke(
+        badge_rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0_f32, COLOR_BORDER),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(badge_pos + Vec2::new(6.0, 3.0), galley, COLOR_TEXT);
 }
 
 fn legend_toggle(ui: &mut egui::Ui, label: &str, color: Color32, active: &mut bool) {

@@ -1,5 +1,6 @@
 use nih_plug::prelude::*;
 use rust_dsp::filter::chain::{FilterChain, FilterChainTaps};
+use std::mem;
 use std::sync::mpsc;
 
 /// Matches `AudaiParams::filters_per_chain` maximum so taps never need to allocate on the RT thread.
@@ -73,7 +74,7 @@ impl FilterProcessor {
         if let Some(prev_active) = self.active_chain.take() {
             // Move active chain and its live taps into the outgoing crossfade slot.
             self.fading_chain = Some(prev_active);
-            std::mem::swap(&mut self.active_taps, &mut self.fading_taps);
+            mem::swap(&mut self.active_taps, &mut self.fading_taps);
             for taps in &mut self.active_taps {
                 taps.reset();
             }

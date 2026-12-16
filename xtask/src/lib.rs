@@ -1,6 +1,7 @@
-use anyhow::Context;
+use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::env;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -9,9 +10,6 @@ use std::process::Command;
 
 mod symbols;
 mod util;
-
-/// Re-export for the main function.
-pub use anyhow::Result;
 
 fn build_usage_string(command_name: &str) -> String {
     format!(
@@ -67,7 +65,7 @@ pub enum BundleType {
 
 /// The main xtask entry point function. See the readme for instructions on how to use this.
 pub fn main() -> Result<()> {
-    let args = std::env::args().skip(1);
+    let args = env::args().skip(1);
     main_with_args("cargo xtask", args)
 }
 
@@ -157,10 +155,8 @@ pub fn main_with_args(command_name: &str, args: impl IntoIterator<Item = String>
 pub fn chdir_workspace_root() -> Result<()> {
     // This is either the directory of the xtask binary when using `nih_plug_xtask` normally, or any
     // random project when using it through `cargo nih-plug`.
-    let project_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .map(PathBuf::from)
-        .or_else(|_| std::env::current_dir())
-        .context(
+    let project_dir =
+        env::var("CARGO_MANIFEST_DIR").map(PathBuf::from).or_else(|_| env::current_dir()).context(
             "'$CARGO_MANIFEST_DIR' was not set and the current working directory could not be \
              found",
         )?;
@@ -178,8 +174,7 @@ pub fn chdir_workspace_root() -> Result<()> {
             )
         })?;
 
-    std::env::set_current_dir(workspace_root)
-        .context("Could not change to workspace root directory")
+    env::set_current_dir(workspace_root).context("Could not change to workspace root directory")
 }
 
 /// Build one or more packages using the provided `cargo build` arguments.

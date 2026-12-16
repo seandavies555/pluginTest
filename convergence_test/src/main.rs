@@ -10,6 +10,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rust_dsp::filter::chain::FilterChain;
 use rust_dsp::filter::design::{FilterDesign, FilterType};
+use std::process;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
@@ -79,7 +80,7 @@ fn main() {
         &args,
         args.max_degradation_ratio,
     );
-    std::process::exit(exit_code);
+    process::exit(exit_code);
 }
 
 /// Setup `RtProcessor` and `BGProcessor`
@@ -317,7 +318,7 @@ fn display_and_verify_results(
     );
     println!(
         "Simulation speed: {:.2}x realtime",
-        (args.sim_time * 60.0) as f64 / total_test_duration.as_secs_f64()
+        f64::from(args.sim_time * 60.0) / total_test_duration.as_secs_f64()
     );
 
     // Verify that scores are generally decreasing

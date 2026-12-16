@@ -9,7 +9,7 @@ use nih_plug::prelude::*;
 use rust_dsp::filter::chain::FilterChain;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::thread::JoinHandle;
+use std::thread::{self, JoinHandle};
 
 #[derive(Clone)]
 pub enum AudioProcessorCmd {
@@ -51,7 +51,7 @@ impl RTProcessor {
         let shutdown = Arc::new(AtomicBool::new(false));
         let bg_shutdown = shutdown.clone();
 
-        let handle = std::thread::spawn(move || {
+        let handle = thread::spawn(move || {
             let mut bg = BGProcessor::new(
                 total_aux_channels,
                 buffer_config.sample_rate,

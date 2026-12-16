@@ -13,10 +13,15 @@ clippy.pedantic = { level = "warn", priority = -1 }
 clippy.nursery = { level = "warn", priority = -1 }
 
 # Individually enabled clippy lints (from restriction group) - currently 0 warnings
+clippy.pub_use = "warn"
 clippy.mutex_integer = "warn"
 clippy.mutex_atomic = "warn"
+clippy.wildcard_enum_match_arm = "warn"
+clippy.mod_module_files = "warn"
 clippy.cognitive_complexity = "warn"
+clippy.absolute_paths = "warn"
 clippy.unnecessary_self_imports = "warn"
+clippy.multiple_inherent_impl = "warn"
 
 # Enabled rustc lints - currently 0 warnings
 rust.keyword_idents = { level = "warn", priority = -1 }
@@ -36,33 +41,20 @@ cargo.non_kebab_case_packages = "warn"
 cargo.non_kebab_case_features = "warn"
 cargo.non_kebab_case_bins = "warn"
 
-# Permanently allowed: mutually incompatible with `rust.unreachable_pub = "warn"` (rust-clippy#5369)
+# Permanently allowed lints
+# Mutually incompatible with `rust.unreachable_pub = "warn"` (rust-clippy#5369)
 clippy.redundant_pub_crate = "allow"
-
-# Temporary allows for lints currently firing across the workspace.
-# Counts reflect unique occurrences across `--all-targets`; `[fixable]` indicates
-# machine-applicable suggestions that `cargo lint_fix` can auto-apply.
-
-# --- Correctness & Numeric Casts ---
-clippy.cast_precision_loss = "allow"          # 52 occurrences
-clippy.cast_possible_truncation = "allow"     # 27 occurrences
-clippy.cast_sign_loss = "allow"               # 23 occurrences
-clippy.cast_lossless = "allow"                # 7 occurrences [fixable]
-clippy.cast_possible_wrap = "allow"           # 4 occurrences
-
-# --- Performance & Math ---
-clippy.suboptimal_flops = "allow"             # 36 occurrences [fixable]
-
-# --- Logic & Structure ---
-clippy.option_if_let_else = "allow"           # 2 occurrences
-clippy.wildcard_enum_match_arm = "allow"      # 1 occurrence
-clippy.multiple_inherent_impl = "allow"       # 1 occurrence
-clippy.too_many_lines = "allow"               # 1 occurrence
-
-# --- Style, API & Documentation ---
-clippy.must_use_candidate = "allow"           # 23 occurrences [fixable]
-clippy.absolute_paths = "allow"               # 20 occurrences
-clippy.missing_errors_doc = "allow"           # 7 occurrences
+# `mul_add` lowers to a libm call on baseline x86_64 targets without hardware FMA
+clippy.suboptimal_flops = "allow"
+# Audio DSP routinely converts between sample/bin indices and floats
+clippy.cast_precision_loss = "allow"
+clippy.cast_possible_truncation = "allow"
+clippy.cast_sign_loss = "allow"
+clippy.cast_possible_wrap = "allow"
+# Style preferences
+clippy.missing_errors_doc = "allow"
+clippy.must_use_candidate = "allow"
+clippy.option_if_let_else = "allow"
 
 [workspace.dependencies]
 anyhow = "1.0"

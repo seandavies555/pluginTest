@@ -9,8 +9,8 @@ here=$(cd "$(dirname "$BASH_SOURCE")"; cd -P "$(dirname "$(readlink "$BASH_SOURC
 
 cd $here/..
 
-cargo build -p convergence-test --profile release-symbols
+cargo build -p e2e-test --profile release-symbols
 
-valgrind --tool=cachegrind --cachegrind-out-file=cachegrind.out.1 --cache-sim=yes --branch-sim=yes ./target/release-symbols/convergence-test --sim-time 10 --fixed-filters --fixed-seed
+valgrind --tool=cachegrind --cachegrind-out-file=cachegrind.out.1 --cache-sim=yes --branch-sim=yes ./target/release-symbols/e2e-test
 
 cg_annotate cachegrind.out.1 > output.txt

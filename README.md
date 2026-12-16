@@ -1,49 +1,42 @@
-# Audai Audio Plugin
+# Audai — Autonomous Room Correction (VST3 + Standalone)
 
-Pure-Rust VST3 plugin for autonomous room correction using real-time biquad filtering, FFT power-spectrum analysis, genetic algorithm filter optimization, and a native `egui` GUI (`nih_plug_egui`).
+Pure-Rust autonomous room correction suite built on pinned stable Rust (`1.100.1`), producing both a **VST3 plugin** and a **standalone desktop application** from one shared DSP, engine, and `egui` UI codebase.
 
-## Building from Source
+## Features
 
-### Prerequisites
+- **Two Optimization Modes:**
+  - **Fast Calibration:** Welch power-spectrum transfer-function estimation + deterministic greedy/coordinate-descent parametric EQ fitting (~5 s).
+  - **Genetic Algorithm:** Continuous evolutionary search with adaptive mutation annealing and music-energy weighting.
+- **Flexible EQ & Target:** Stereo Linked or Dual-Mono L/R chains, configurable target tilt (dB/oct), cut-only default with optional boost, optional LowShelf / HighShelf filters, and GCC-PHAT acoustic delay auto-detection.
+- **Standalone Routing:** Built-in Pink Noise Calibration (`Pink Noise -> Out + Mic`) and Live Passthrough (`Ref In + Mic -> Out`) with in-app device pickers and drift-tolerant mic buffering.
+- **Persistence & Presets:** Learned filter chains persist in DAW project state (VST3) and local app state (standalone), with JSON preset export/import.
 
-#### All Platforms
-- Rust toolchain (pinned in [rust-toolchain.toml](rust-toolchain.toml) to stable `1.100.1`)
-- Git
+## Building
 
-#### Linux
+### Linux Prerequisites
 ```bash
 ./scripts/install-deps.sh
 ./scripts/cargo-deps.sh
 ```
 
-#### macOS
+### Build VST3 + Standalone (Single Script)
 ```bash
-xcode-select --install
-```
-
-#### Windows
-Visual Studio Build Tools with C++ development tools installed.
-
-### Single-Command Multi-Platform Build
-
-Build VST3 bundles using a single script (no Node/npm or WebView runtime needed):
-
-```bash
-# On Linux: builds both Linux (x86_64) and Windows (x86_64 via cargo-xwin) release VST3s
+# On Linux: builds Linux + Windows VST3 bundle & standalone executables
 ./scripts/build-all.sh
 
-# Select specific targets
+# Specific targets
 ./scripts/build-all.sh --targets linux
 ./scripts/build-all.sh --targets windows
 ./scripts/build-all.sh --targets macos   # Universal x86_64 + aarch64 (run on macOS)
 ```
 
-Output bundle location: `target/bundled/Audai.vst3`
+Outputs are written to `target/bundled/`:
+- `Audai.vst3` (multi-platform VST3 bundle)
+- `audai-app-linux-x86_64` / `audai-app-windows-x86_64.exe` (or `audai-app.app` on macOS)
 
-For macOS Universal + Linux + Windows CI builds, trigger the **Create and Bundle** GitHub Actions workflow (`.github/workflows/bundle.yaml`).
-
-### Installing the Plugin
-
-- **Linux:** `~/.vst3/`
-- **macOS:** `~/Library/Audio/Plug-Ins/VST3/`
-- **Windows:** `C:\Program Files\Common Files\VST3\`
+### End-to-End Verification
+```bash
+cargo fmt --all -- --check
+cargo lint -- -Dwarnings
+cargo run -p e2e-test --release
+```

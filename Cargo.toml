@@ -1,7 +1,21 @@
 [workspace]
-members = ["audai", "rust_dsp", "xtask", "convergence_test"]
+members = [
+    "crates/audai-dsp",
+    "crates/audai-engine",
+    "crates/audai-ui",
+    "crates/audai-vst3",
+    "crates/audai-app",
+    "crates/e2e-test",
+    "xtask",
+]
 exclude = ["nih-plug"]
 resolver = "3"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
 
 [profile.release-symbols]
 inherits = "release"
@@ -12,7 +26,6 @@ clippy.all = { level = "warn", priority = -1 }
 clippy.pedantic = { level = "warn", priority = -1 }
 clippy.nursery = { level = "warn", priority = -1 }
 
-# Individually enabled clippy lints (from restriction group) - currently 0 warnings
 clippy.pub_use = "warn"
 clippy.mutex_integer = "warn"
 clippy.mutex_atomic = "warn"
@@ -23,7 +36,6 @@ clippy.absolute_paths = "warn"
 clippy.unnecessary_self_imports = "warn"
 clippy.multiple_inherent_impl = "warn"
 
-# Enabled rustc lints - currently 0 warnings
 rust.keyword_idents = { level = "warn", priority = -1 }
 rust.missing_copy_implementations = "warn"
 rust.trivial_casts = "warn"
@@ -36,7 +48,6 @@ rust.unused_lifetimes = "warn"
 rust.unused_macro_rules = "warn"
 rust.unused_qualifications = "warn"
 
-# Opt-in cargo lints - currently 0 warnings
 cargo.non_kebab_case_packages = "warn"
 cargo.non_kebab_case_features = "warn"
 cargo.non_kebab_case_bins = "warn"
@@ -57,20 +68,29 @@ clippy.must_use_candidate = "allow"
 clippy.option_if_let_else = "allow"
 
 [workspace.dependencies]
-anyhow = "1.0"
-cargo_metadata = "0.18.1"
-circular-buffer = { version = "1.1.0" }
-goblin = "0.6.1"
-indexmap = "2.11.4"
-nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "28b149ec4d62757d0b448809148a0c3ca6e09a95" }
-nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "28b149ec4d62757d0b448809148a0c3ca6e09a95" }
-num = { version = "0.4.3" }
-parking_lot = "0.12.4"
-rand = { version = "0.9.1" }
-rand_distr = "0.5.1"
-realfft = { version = "3.4.0" }
+anyhow = "1.0.105"
+audai-dsp = { path = "crates/audai-dsp" }
+audai-engine = { path = "crates/audai-engine" }
+audai-ui = { path = "crates/audai-ui" }
+cargo_metadata = "0.23.1"
+clap = { version = "4.6.10", features = ["derive"] }
+cpal = "0.18.2"
+# Pinned to 0.31.1 to match `nih_plug_egui` (`egui-baseview 0.5`) so VST3 and standalone share one `egui`
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+egui = { version = "0.31.1", default-features = false }
+goblin = "0.10.7"
+indexmap = "2.15.0"
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
+num = "0.4.3"
+# Pinned to 0.12 to match `nih_plug`'s `PersistentField` impl for `parking_lot::Mutex`
+parking_lot = "0.12"
+rand = "0.10.5"
+rand_distr = "0.6.0"
+realfft = "3.5.1"
 reflink = { git = "https://github.com/nicokoch/reflink.git", rev = "e8d93b465f5d9ad340cd052b64bbc77b8ee107e2" }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-toml = "0.8.2"
-uuid = { version = "1.16.0", features = ["v4", "serde"] }
+rfd = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }

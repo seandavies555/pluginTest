@@ -41,7 +41,7 @@ pub(crate) fn exported<P: AsRef<Path>>(binary: P, symbol: &str) -> Result<bool> 
             Ok(obj.exports()?.into_iter().any(|sym| sym.name == symbol))
         }
         Object::PE(obj) => Ok(obj.exports.iter().any(|sym| sym.name == Some(symbol))),
-        obj @ (Object::Archive(_) | Object::Unknown(_)) => {
+        obj @ (Object::TE(_) | Object::COFF(_) | Object::Archive(_) | Object::Unknown(_) | _) => {
             bail!("Unsupported object type: {obj:?}")
         }
     }

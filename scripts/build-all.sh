@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Unified multi-platform VST3 build script for Audai (pure Rust, no Node/WebView).
+# Unified multi-platform build script for Audai VST3 + Standalone App.
 # Usage:
-#   ./scripts/build-all.sh                # Build Linux + Windows release VST3s (on Linux)
+#   ./scripts/build-all.sh                # Build Linux + Windows release VST3 & standalone app
 #   ./scripts/build-all.sh --debug        # Build debug profile instead of release
 #   ./scripts/build-all.sh --targets linux,windows
-#   ./scripts/build-all.sh --targets macos  # Universal macOS VST3 (run on macOS)
+#   ./scripts/build-all.sh --targets macos  # Universal macOS VST3 & app (run on macOS)
 
 set -euf -o pipefail
 
@@ -13,16 +13,19 @@ here=$(cd "$(dirname "$BASH_SOURCE")"; cd -P "$(dirname "$(readlink "$BASH_SOURC
 repo_root=$(cd "$here/.." && pwd)
 
 profile_flag="--release"
+profile_dir="release"
 targets=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --debug)
             profile_flag=""
+            profile_dir="debug"
             shift
             ;;
         --release)
             profile_flag="--release"
+            profile_dir="release"
             shift
             ;;
         --targets)
@@ -60,25 +63,31 @@ if [[ -z "$targets" ]]; then
 fi
 
 cd "$repo_root"
+mkdir -p target/bundled
 
 IFS=',' read -ra target_list <<< "$targets"
 for target in "${target_list[@]}"; do
     case "$target" in
         linux)
-            echo "==> Building Audai VST3 for Linux (x86_64-unknown-linux-gnu)..."
-            cargo xtask bundle audai --target x86_64-unknown-linux-gnu $profile_flag
+            echo "==> Building Audai VST3 + Standalone for Linux (x86_64-unknown-linux-gnu)..."
+            cargo xtask bundle audai-vst3 --target x86_64-unknown-linux-gnu $profile_flag
+            cargo build -p audai-app --target x86_64-unknown-linux-gnu $profile_flag
+            cp -f "target/x86_64-unknown-linux-gnu/$profile_dir/audai-app" target/bundled/audai-app-linux-x86_64
             ;;
         windows)
-            echo "==> Building Audai VST3 for Windows (x86_64-pc-windows-msvc)..."
-            cargo xtask bundle audai --target x86_64-pc-windows-msvc $profile_flag
+            echo "==> Building Audai VST3 + Standalone for Windows (x86_64-pc-windows-msvc)..."
+            cargo xtask bundle audai-vst3 --target x86_64-pc-windows-msvc $profile_flag
+            cargo xwin build -p audai-app --target x86_64-pc-windows-msvc $profile_flag
+            cp -f "target/x86_64-pc-windows-msvc/$profile_dir/audai-app.exe" target/bundled/audai-app-windows-x86_64.exe
             ;;
         macos)
             if [[ "$host_os" != "Darwin" ]]; then
                 echo "ERROR: Universal macOS builds require a macOS host (use GitHub Actions workflow 'Create and Bundle')." >&2
                 exit 1
             fi
-            echo "==> Building Audai VST3 for macOS Universal (x86_64 + aarch64)..."
-            cargo xtask bundle-universal audai $profile_flag
+            echo "==> Building Audai VST3 + Standalone for macOS Universal (x86_64 + aarch64)..."
+            cargo xtask bundle-universal audai-vst3 $profile_flag
+            cargo xtask bundle-universal audai-app $profile_flag
             ;;
         *)
             echo "Unknown target '$target' (expected: linux, windows, macos)" >&2
@@ -87,5 +96,6 @@ for target in "${target_list[@]}"; do
     esac
 done
 
-echo "==> Bundled VST3 output in: $repo_root/target/bundled/Audai.vst3"
+echo "==> Bundled outputs in: $repo_root/target/bundled/"
+ls -lh "$repo_root/target/bundled"
 ls -la "$repo_root/target/bundled/Audai.vst3/Contents" 2>/dev/null || true

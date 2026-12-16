@@ -7,7 +7,7 @@ set -euf -o pipefail
 # http://www.binaryphile.com/bash/2020/01/12/determining-the-location-of-your-script-in-bash.html
 here=$(cd "$(dirname "$BASH_SOURCE")"; cd -P "$(dirname "$(readlink "$BASH_SOURCE" || echo .)")"; pwd)
 
-cargo build -p convergence-test --profile release-symbols
+cargo build -p e2e-test --profile release-symbols
 
 FILE="$here/../perf.data"
 
@@ -33,6 +33,6 @@ done < <(find "$FLAMEGRAPH_DIR" -maxdepth 1 -name "flamegraph_*.svg" 2>/dev/null
 
 OUTPUT_FILE="$FLAMEGRAPH_DIR/flamegraph_$NEXT_NUM.svg"
 
-cargo flamegraph -o "$OUTPUT_FILE" -p convergence-test --profile release-symbols -- --sim-time 10 --fixed-filters --fixed-seed
+cargo flamegraph -o "$OUTPUT_FILE" -p e2e-test --profile release-symbols
 
 echo "Flamegraph saved to: $OUTPUT_FILE"

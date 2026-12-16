@@ -1,0 +1,22 @@
+[package]
+name = "audai-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+audai-dsp.workspace = true
+audai-engine.workspace = true
+audai-ui.workspace = true
+cpal.workspace = true
+eframe.workspace = true
+egui.workspace = true
+parking_lot.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true

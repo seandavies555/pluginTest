@@ -5,7 +5,7 @@ name: Create and Bundle
 
 jobs:
   bundle-linux-and-windows:
-    name: Bundle Linux & Windows VST3
+    name: Bundle Linux & Windows (VST3 + Standalone)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,18 +37,18 @@ jobs:
       - name: Install Cargo Deps
         run: ./scripts/cargo-deps.sh
 
-      - name: Build Linux and Windows VST3s
+      - name: Build Linux and Windows VST3 + Standalone
         run: ./scripts/build-all.sh --targets linux,windows --release
 
-      - name: Upload Linux & Windows VST3 bundle
+      - name: Upload Linux & Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: audai-vst3-linux-windows
-          path: target/bundled/Audai.vst3
+          name: audai-linux-windows
+          path: target/bundled
           retention-days: 7
 
   bundle-macos:
-    name: Bundle macOS Universal VST3
+    name: Bundle macOS Universal (VST3 + Standalone)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,12 +58,12 @@ jobs:
           cache-all-crates: true
           cache-on-failure: true
 
-      - name: Build macOS Universal VST3
+      - name: Build macOS Universal VST3 + Standalone
         run: ./scripts/build-all.sh --targets macos --release
 
-      - name: Upload macOS Universal VST3 bundle
+      - name: Upload macOS Universal artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: audai-vst3-macos-universal
-          path: target/bundled/Audai.vst3
+          name: audai-macos-universal
+          path: target/bundled
           retention-days: 7

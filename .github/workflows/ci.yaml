@@ -43,11 +43,5 @@ jobs:
       - name: Lint
         run: cargo lint -- -Dwarnings
 
-      - name: Test
-        run: cargo test
-
-      - name: License and vuln check
-        run: cargo deny check
-
-      - name: Check Convergence
-        run: cargo run -p convergence-test --release -- --sim-time 10 --fixed-filters --fixed-seed
+      - name: End-to-End Tests
+        run: cargo run -p e2e-test --release

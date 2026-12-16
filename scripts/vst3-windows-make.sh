@@ -8,5 +8,5 @@ set -euf -o pipefail
 here=$(cd "$(dirname "$BASH_SOURCE")"; cd -P "$(dirname "$(readlink "$BASH_SOURCE" || echo .)")"; pwd)
 
 
-bash $here/build-windows.sh $*
+bash "$here/build-all.sh" --targets windows "$@"
 cp -f "${here}/../target/bundled/Audai.vst3/Contents/x86_64-win/Audai.vst3" "/mnt/c/Program Files/Common Files/VST3/SeansTests/Audai.vst3"

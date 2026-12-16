@@ -36,6 +36,9 @@ cargo.non_kebab_case_packages = "warn"
 cargo.non_kebab_case_features = "warn"
 cargo.non_kebab_case_bins = "warn"
 
+# Permanently allowed: mutually incompatible with `rust.unreachable_pub = "warn"` (rust-clippy#5369)
+clippy.redundant_pub_crate = "allow"
+
 # Temporary allows for lints currently firing across the workspace.
 # Counts reflect unique occurrences across `--all-targets`; `[fixable]` indicates
 # machine-applicable suggestions that `cargo lint_fix` can auto-apply.
@@ -49,11 +52,9 @@ clippy.cast_possible_wrap = "allow"           # 4 occurrences
 
 # --- Performance & Math ---
 clippy.suboptimal_flops = "allow"             # 36 occurrences [fixable]
-clippy.missing_const_for_fn = "allow"         # 2 occurrences [fixable]
 
 # --- Logic & Structure ---
 clippy.option_if_let_else = "allow"           # 2 occurrences
-clippy.branches_sharing_code = "allow"        # 1 occurrence
 clippy.wildcard_enum_match_arm = "allow"      # 1 occurrence
 clippy.multiple_inherent_impl = "allow"       # 1 occurrence
 clippy.too_many_lines = "allow"               # 1 occurrence
@@ -61,14 +62,7 @@ clippy.too_many_lines = "allow"               # 1 occurrence
 # --- Style, API & Documentation ---
 clippy.must_use_candidate = "allow"           # 23 occurrences [fixable]
 clippy.absolute_paths = "allow"               # 20 occurrences
-clippy.use_self = "allow"                     # 8 occurrences [fixable]
 clippy.missing_errors_doc = "allow"           # 7 occurrences
-clippy.too_long_first_doc_paragraph = "allow" # 6 occurrences [fixable] (1/6 auto-fixable)
-clippy.mod_module_files = "allow"             # 4 occurrences
-clippy.redundant_pub_crate = "allow"          # 2 occurrences [fixable]
-clippy.pub_use = "allow"                      # 1 occurrence
-clippy.missing_panics_doc = "allow"           # 1 occurrence
-clippy.unreadable_literal = "allow"           # 1 occurrence
 
 [workspace.dependencies]
 anyhow = "1.0"

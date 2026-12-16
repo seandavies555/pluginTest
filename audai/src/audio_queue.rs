@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use uuid::Uuid;
 
 /// Number of pre-allocated audio chunks in the lock-free RT -> BG ring buffer.
+///
 /// Must be a power of two. 64 chunks at 256 samples / 48 kHz holds ~340 ms of audio,
 /// ensuring the BG thread never drops buffers even while computing a 131k-point FFT.
 pub const AUDIO_QUEUE_CAPACITY: usize = 64;

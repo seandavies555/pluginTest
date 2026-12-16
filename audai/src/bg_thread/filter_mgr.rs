@@ -447,16 +447,16 @@ pub enum FilterZoneError {
 impl Display for FilterZoneError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            FilterZoneError::FailedToGetIndexOfChain(uuid) => {
+            Self::FailedToGetIndexOfChain(uuid) => {
                 write!(f, "get index of chain {uuid}")
             }
-            FilterZoneError::FailedToGetChainByIndex(index) => {
+            Self::FailedToGetChainByIndex(index) => {
                 write!(f, "get chain by index {index}")
             }
-            FilterZoneError::FailedToSendAudioProcessorCmd(e) => {
+            Self::FailedToSendAudioProcessorCmd(e) => {
                 write!(f, "send audio processor cmd {e}")
             }
-            FilterZoneError::FailedToSendUiCmd(e) => {
+            Self::FailedToSendUiCmd(e) => {
                 write!(f, "send ui cmd {e}")
             }
         }

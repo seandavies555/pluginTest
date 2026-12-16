@@ -18,11 +18,11 @@ impl Default for FilterTaps {
 }
 
 impl FilterTaps {
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self { z1: 0.0, z2: 0.0 }
     }
 
-    pub fn reset(&mut self) {
+    pub const fn reset(&mut self) {
         self.z1 = 0.0;
         self.z2 = 0.0;
     }

@@ -35,9 +35,10 @@ struct PackageConfig {
     name: Option<String>,
 }
 
-/// The target we're generating a plugin for. This can be either the native target or a cross
-/// compilation target, so to reduce redundancy when determining the correct bundle paths we'll use
-/// an enum for this.
+/// The target we're generating a plugin for.
+///
+/// This can be either the native target or a cross compilation target, so to reduce redundancy
+/// when determining the correct bundle paths we'll use an enum for this.
 #[derive(Debug, Clone, Copy)]
 pub enum CompilationTarget {
     Linux(Architecture),
@@ -70,9 +71,10 @@ pub fn main() -> Result<()> {
     main_with_args("cargo xtask", args)
 }
 
-/// The main xtask entry point function, but with custom command line arguments. `args` should not
-/// contain the command name, so you should always skip at least one argument from
-/// `std::env::args()` before passing it to this function.
+/// The main xtask entry point function with custom command line arguments.
+///
+/// `args` should not contain the command name, so you should always skip at least one argument
+/// from `std::env::args()` before passing it to this function.
 pub fn main_with_args(command_name: &str, args: impl IntoIterator<Item = String>) -> Result<()> {
     chdir_workspace_root()?;
     let cargo_metadata = cargo_metadata::MetadataCommand::new()
@@ -180,9 +182,10 @@ pub fn chdir_workspace_root() -> Result<()> {
         .context("Could not change to workspace root directory")
 }
 
-/// Build one or more packages using the provided `cargo build` arguments. This should be called
-/// before calling [`bundle()`]. This requires the current working directory to have been set to
-/// the workspace's root using [`chdir_workspace_root()`].
+/// Build one or more packages using the provided `cargo build` arguments.
+///
+/// This should be called before calling [`bundle()`]. This requires the current working directory
+/// to have been set to the workspace's root using [`chdir_workspace_root()`].
 pub fn build(packages: &[String], args: &[String]) -> Result<()> {
     let package_args = packages.iter().flat_map(|package| ["-p", package]);
 
@@ -205,10 +208,11 @@ pub fn build(packages: &[String], args: &[String]) -> Result<()> {
     }
 }
 
-/// Bundle a package that was previously built by a call to [`build()`] using the provided `cargo
-/// build` arguments. These two functions are split up because building can be done in parallel by
-/// Cargo itself while bundling is sequential. Options from the `bundler.toml` file in the
-/// workspace's root are respected (see
+/// Bundle a package that was previously built by a call to [`build()`].
+///
+/// Uses the provided `cargo build` arguments. These two functions are split up because building
+/// can be done in parallel by Cargo itself while bundling is sequential. Options from the
+/// `bundler.toml` file in the workspace's root are respected (see
 /// <https://github.com/robbert-vdh/nih-plug/blob/master/bundler.toml>). This requires the current
 /// working directory to have been set to the workspace's root using [`chdir_workspace_root()`].
 ///
@@ -352,7 +356,7 @@ fn bundle_binary(
     if let Ok(metadata) = fs::metadata(&standalone_binary_path) {
         // These are the executable bits
         let mut permissions = metadata.permissions();
-        permissions.set_mode(permissions.mode() | 0b0001001001);
+        permissions.set_mode(permissions.mode() | 0o111);
 
         fs::set_permissions(&standalone_binary_path, permissions).with_context(|| {
             format!("Could not make '{}' executable", standalone_binary_path.display())
@@ -767,9 +771,10 @@ pub fn maybe_create_macos_bundle_metadata(
     Ok(())
 }
 
-/// If compiling for macOS, try to self-sign the bundle at the given path. This shouldn't be
-/// necessary, but `AArch64` macOS is stricter about these things and sometimes self built plugins
-/// may not load otherwise. Presumably in combination with hardened runtimes.
+/// If compiling for macOS, try to self-sign the bundle at the given path.
+///
+/// This shouldn't be necessary, but `AArch64` macOS is stricter about these things and sometimes
+/// self built plugins may not load otherwise. Presumably in combination with hardened runtimes.
 ///
 /// If the codesigning command could not be run then this merely prints a warning.
 pub fn maybe_codesign(bundle_home: &Path, target: CompilationTarget) {

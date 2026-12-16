@@ -351,14 +351,13 @@ fn display_and_verify_results(
         // Check that we see improvement
         if last_score < first_score {
             println!("\n✓ Test passed! Scores decreased over time, indicating convergence.");
-            0
         } else {
             println!(
                 "\n✓ Test passed! Scores did not improve, but degradation ({degradation_ratio:.2}x) is within \
                  threshold ({max_degradation_ratio:.2}x)"
             );
-            0
         }
+        0
     } else {
         println!("\n✗ Test failed! Not enough generations completed to verify convergence.");
         println!("Only {} generation(s) completed.", state.best_scores.len());

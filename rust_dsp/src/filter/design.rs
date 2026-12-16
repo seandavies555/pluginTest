@@ -83,7 +83,7 @@ impl FilterDesign {
         (f1, f2)
     }
 
-    pub fn is_allowed_in_set(&self, existing_filters: &[FilterDesign]) -> bool {
+    pub fn is_allowed_in_set(&self, existing_filters: &[Self]) -> bool {
         let (f1, f2) = self.get_f1_f2();
 
         for design in existing_filters {
@@ -111,7 +111,7 @@ impl FilterDesign {
         let fc_alpha = rng.random::<f32>() * (fc_max / FC_MIN as f32).log2();
         let fc = FC_MIN as f32 * 2.0_f32.powf(fc_alpha);
 
-        FilterDesign::new(q, fc, gain_db, sample_rate, FilterType::Bell)
+        Self::new(q, fc, gain_db, sample_rate, FilterType::Bell)
     }
 
     pub fn new_random_positive(sample_rate: f32) -> Self {
@@ -126,7 +126,7 @@ impl FilterDesign {
         let fc_alpha = rng.random::<f32>() * (fc_max / FC_MIN as f32).log2();
         let fc = FC_MIN as f32 * 2.0_f32.powf(fc_alpha);
 
-        FilterDesign::new(q, fc, gain_db, sample_rate, FilterType::Bell)
+        Self::new(q, fc, gain_db, sample_rate, FilterType::Bell)
     }
 
     /// Create a new filter design using `f64` Audio EQ Cookbook formulas, clamping cutoff
@@ -215,6 +215,11 @@ impl FilterDesign {
         }
     }
 
+    /// Create a mutated copy of this filter design using Gaussian perturbations.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the internal Gaussian standard deviation constants are invalid (NaN).
     #[must_use]
     pub fn create_mutation(&self) -> Self {
         let mut rng = rand::rng();

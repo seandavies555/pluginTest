@@ -78,7 +78,7 @@ pub(crate) struct Args {
 
 impl From<&Args> for AudaiParams {
     fn from(val: &Args) -> Self {
-        let mut params = AudaiParams::new(&Arc::new(AtomicBool::new(false)));
+        let mut params = Self::new(&Arc::new(AtomicBool::new(false)));
         params.chains_per_generation = IntParam::new(
             "Chains Per Generation",
             val.chains_per_generation as i32,

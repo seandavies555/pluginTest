@@ -13,13 +13,12 @@ workspace = true
 [dependencies]
 circular-buffer.workspace = true
 indexmap.workspace = true
-nih_plug_webview = { path = "../nih_plug_webview" }
 nih_plug.workspace = true
+nih_plug_egui.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
 realfft.workspace = true
 rust_dsp = { path = "../rust_dsp" }
-serde_json.workspace = true
 serde.workspace = true
-triple_buffer.workspace = true
+serde_json.workspace = true
 uuid.workspace = true

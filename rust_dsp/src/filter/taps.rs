@@ -1,12 +1,14 @@
 use crate::filter::design::FilterDesign;
 use serde::{Deserialize, Serialize};
 
+const DENORMAL_THRESHOLD: f64 = 1e-25;
+
+/// Transposed Direct Form II biquad state in `f64` for improved low-frequency numerical accuracy
+/// and resistance to coefficient-modulation transients.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct FilterTaps {
-    x1: f32,
-    x2: f32,
-    y1: f32,
-    y2: f32,
+    z1: f64,
+    z2: f64,
 }
 
 impl Default for FilterTaps {
@@ -17,23 +19,30 @@ impl Default for FilterTaps {
 
 impl FilterTaps {
     pub fn new() -> Self {
-        Self { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
+        Self { z1: 0.0, z2: 0.0 }
     }
 
-    fn supply_sample_with_design(&mut self, sample: f32, design: &FilterDesign) -> f32 {
-        let y0 = design.b0 * sample + design.b1 * self.x1 + design.b2 * self.x2
-            - design.a1 * self.y1
-            - design.a2 * self.y2;
-        self.x2 = self.x1;
-        self.x1 = sample;
-
-        self.y2 = self.y1;
-        self.y1 = y0;
-        y0
+    pub fn reset(&mut self) {
+        self.z1 = 0.0;
+        self.z2 = 0.0;
     }
+
+    #[inline]
+    pub fn process_sample(&mut self, sample: f32, design: &FilterDesign) -> f32 {
+        let x = f64::from(sample);
+        let y = design.b0 * x + self.z1;
+        let next_z1 = design.b1 * x - design.a1 * y + self.z2;
+        let next_z2 = design.b2 * x - design.a2 * y;
+
+        self.z1 = if next_z1.abs() < DENORMAL_THRESHOLD { 0.0 } else { next_z1 };
+        self.z2 = if next_z2.abs() < DENORMAL_THRESHOLD { 0.0 } else { next_z2 };
+
+        y as f32
+    }
+
     pub fn supply_samples_with_design(&mut self, samples: &mut [f32], design: &FilterDesign) {
         for sample in samples {
-            *sample = self.supply_sample_with_design(*sample, design);
+            *sample = self.process_sample(*sample, design);
         }
     }
 }

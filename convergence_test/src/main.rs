@@ -1,6 +1,7 @@
 use crate::args::Args;
 use crate::state::TestState;
-use audai::bg_thread::{AudioToBg, BGProcessor};
+use audai::audio_queue::{AUDIO_QUEUE_CAPACITY, audio_chunk_queue};
+use audai::bg_thread::BGProcessor;
 use audai::rt_thread::filter_processor::FilterProcessor;
 use audai::rt_thread::{AudioProcessorCmd, RTProcessor};
 use audai::ui_thread::UiCmd;
@@ -87,17 +88,13 @@ fn setup_test(args: &Args) -> (BGProcessor, RTProcessor, mpsc::Receiver<UiCmd>) 
     let (audio_processor_tx, audio_processor_rx) = mpsc::channel::<AudioProcessorCmd>();
     let (ui_tx, ui_rx) = mpsc::channel::<UiCmd>();
 
-    // Create triple buffer for audio communication between RT and BG processors
-    let initial_audio_data = AudioToBg {
-        audio: vec![vec![0.0; args.block_size]; args.num_main_channels],
-        audio_samples: args.block_size,
-        aux_inputs: vec![vec![0.0; args.block_size]; args.num_aux_channels],
-        aux_samples: args.block_size,
-        chain_id: None,
-        counter: 0,
-    };
-
-    let (bg_tx, bg_rx) = triple_buffer::triple_buffer(&initial_audio_data);
+    // Create lock-free SPSC queue for audio communication between RT and BG processors
+    let (bg_tx, bg_rx) = audio_chunk_queue(
+        AUDIO_QUEUE_CAPACITY,
+        args.num_main_channels,
+        args.num_aux_channels,
+        args.block_size,
+    );
 
     // Create BGProcessor manually (not in a thread - we'll control it manually)
     let bg_processor = BGProcessor::new(
@@ -108,14 +105,15 @@ fn setup_test(args: &Args) -> (BGProcessor, RTProcessor, mpsc::Receiver<UiCmd>) 
         Arc::new(args.into()),
         bg_rx,
         Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+        None,
     );
 
     // Manually instantiate RTProcessor without spawning background thread
     let rt_processor = RTProcessor::new_no_thread(
         audio_processor_rx,
         bg_tx,
-        FilterProcessor::new(args.num_main_channels),
-        args.sample_rate,
+        FilterProcessor::new(args.num_main_channels, args.sample_rate),
         0,
     );
 
@@ -199,8 +197,8 @@ fn process_messages(ui_rx: &mpsc::Receiver<UiCmd>, state: &mut TestState, args: 
                     state.best_scores.len()
                 );
             }
-            UiCmd::Stf { .. } => {
-                // Transfer function data, not needed for this test
+            UiCmd::Stf { .. } | UiCmd::Progress { .. } | UiCmd::Reset => {
+                // UI-only visualization/status updates, not needed for this test
             }
         }
     }
@@ -213,9 +211,7 @@ fn the_real_stuff(
 ) {
     rt_processor.supply_audio(&mut state.audio_buffer, &mut state.aux_buffer);
 
-    if bg_processor.updated_audio_available() {
-        bg_processor.handle_new_audio();
-    }
+    while bg_processor.process_next_chunk() {}
 }
 
 fn generate_random_input_audio(rng: &mut impl Rng, state: &mut TestState) {

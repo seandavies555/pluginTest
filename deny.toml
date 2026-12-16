@@ -17,7 +17,6 @@ feature-depth = 1
 unmaintained = "workspace"
 ignore = [
    { id = "RUSTSEC-2021-0145", reason = "can't fix this as atty 0.2.14 is required by nih_log" },
-   { id = "RUSTSEC-2024-0429", reason = "glib 0.18.5 is required by many crates" },
 ]
 
 [licenses]

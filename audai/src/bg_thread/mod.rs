@@ -1,4 +1,5 @@
 use crate::AudaiParams;
+use crate::audio_queue::{AudioChunk, AudioChunkConsumer};
 use crate::bg_thread::fft_mgr::{FFT_SIZE, FftMgr};
 use crate::bg_thread::filter_mgr::FilterMgr;
 use crate::rt_thread::AudioProcessorCmd;
@@ -6,8 +7,8 @@ use crate::ui_thread::UiCmd;
 use circular_buffer::CircularBuffer;
 use nih_plug::prelude::*;
 use rust_dsp::FreqValue;
-use std::f32;
-use std::sync::atomic::AtomicBool;
+use rust_dsp::filter::chain::FilterChain;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::sleep;
 use std::time::Duration;
@@ -30,7 +31,7 @@ pub struct BGProcessor {
     /// Contains the monoed audio that we are using as our reference.
     ref_audio_mono_buffer: Box<CircularBuffer<BUFFER_SIZE, f32>>,
 
-    audio_rx: triple_buffer::Output<AudioToBg>,
+    audio_rx: AudioChunkConsumer,
 
     samples_since_calc: usize,
 
@@ -45,31 +46,30 @@ pub struct BGProcessor {
     fft_zone: FftMgr,
 
     settings_changed: Arc<AtomicBool>,
-}
 
-#[derive(Debug, Clone)]
-pub struct AudioToBg {
-    pub audio: Vec<Vec<f32>>,
-    pub audio_samples: usize,
-    pub aux_inputs: Vec<Vec<f32>>,
-    pub aux_samples: usize,
-    pub chain_id: Option<Uuid>,
-    pub counter: usize,
+    shutdown: Arc<AtomicBool>,
+
+    recycle_rx: Option<mpsc::Receiver<FilterChain>>,
+
+    was_paused: bool,
 }
 
 impl BGProcessor {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         no_aux_buffers: usize,
         fs: f32,
         audio_processor_tx: mpsc::Sender<AudioProcessorCmd>,
         ui_tx: mpsc::Sender<UiCmd>,
         params: Arc<AudaiParams>,
-        audio_rx: triple_buffer::Output<AudioToBg>,
+        audio_rx: AudioChunkConsumer,
         settings_changed: Arc<AtomicBool>,
+        shutdown: Arc<AtomicBool>,
+        recycle_rx: Option<mpsc::Receiver<FilterChain>>,
     ) -> Self {
         let mut aux_circular_buffers = vec![];
 
-        for _ in 0..no_aux_buffers {
+        for _ in 0..no_aux_buffers.max(1) {
             let mut circ_buffer = CircularBuffer::boxed();
             circ_buffer.fill(0.0);
             aux_circular_buffers.push(circ_buffer);
@@ -81,11 +81,16 @@ impl BGProcessor {
         let filter_zone =
             FilterMgr::new(fs, audio_processor_tx.clone(), ui_tx.clone(), (&params).into());
 
+        let was_paused = params.paused.value();
+
         Self {
             aux_circular_buffers,
             ref_audio_mono_buffer,
             audio_rx,
             settings_changed,
+            shutdown,
+            recycle_rx,
+            was_paused,
             ui_tx,
             audio_processor_tx,
             samples_since_calc: 0,
@@ -96,23 +101,48 @@ impl BGProcessor {
     }
 
     pub fn main(&mut self) {
-        loop {
-            if self.updated_audio_available() {
-                self.handle_new_audio();
+        while !self.shutdown.load(Ordering::Acquire) {
+            // Reclaim retired chains off the RT thread.
+            if let Some(rx) = &self.recycle_rx {
+                while rx.try_recv().is_ok() {}
             }
 
-            // If settings have been changed, we need to deal with it.
-            if self.settings_changed.load(std::sync::atomic::Ordering::SeqCst) {
-                println!("resetting filter zone");
+            // Detect pause/unpause transitions so pausing switches to the best chain found so far.
+            let is_paused = self.params.paused.value();
+            if is_paused != self.was_paused {
+                self.was_paused = is_paused;
+                if is_paused {
+                    self.filter_zone.apply_best_chain_to_rt();
+                } else {
+                    self.samples_since_calc = 0;
+                    self.filter_zone.resume_current_chain_to_rt();
+                }
+            }
+
+            // Drain every queued audio chunk in FIFO order without sleeping between chunks.
+            let mut processed_any = false;
+            while self.process_next_chunk() {
+                processed_any = true;
+            }
+
+            let dropped = self.audio_rx.take_dropped_count();
+            if dropped > 0 {
+                nih_log!("BGProcessor missed {dropped} audio chunk(s)");
+            }
+
+            // If settings have been changed, reinitialize the GA.
+            if self.settings_changed.load(Ordering::Acquire) {
                 self.initialise_settings();
             }
 
-            sleep(Duration::from_millis(10));
+            if !processed_any {
+                sleep(Duration::from_millis(2));
+            }
         }
     }
 
     fn initialise_settings(&mut self) {
-        self.settings_changed.store(false, std::sync::atomic::Ordering::SeqCst);
+        self.settings_changed.store(false, Ordering::Release);
 
         self.filter_zone = FilterMgr::new(
             self.filter_zone.fs,
@@ -123,127 +153,133 @@ impl BGProcessor {
         self.samples_since_calc = 0;
     }
 
-    pub fn updated_audio_available(&mut self) -> bool {
-        let prev_counter = self.audio_rx.peek_output_buffer().counter;
-        let updated = self.audio_rx.update();
-        let new_counter = self.audio_rx.peek_output_buffer().counter;
-        let diff = new_counter - prev_counter;
-        if diff > 1 {
-            nih_log!("Missed audio buffer, diff was {}", diff);
-        }
-        updated
-    }
+    /// Consume and process a single queued audio chunk if available. Returns `true` if a chunk
+    /// was processed.
+    pub fn process_next_chunk(&mut self) -> bool {
+        // Avoid borrowing `self` twice by pulling chunk metadata & copying into circular buffers.
+        let mut chain_id = None;
+        let mut new_samples = 0;
 
-    pub fn handle_new_audio(&mut self) {
-        let buffer = self.audio_rx.peek_output_buffer();
-        let new_samples = buffer.audio_samples;
-        let aux_inputs = &buffer.aux_inputs;
-        let audio = &buffer.audio;
+        let got_chunk = self.audio_rx.try_pop_with(|chunk: &AudioChunk| {
+            new_samples = chunk.audio_samples;
+            chain_id = chunk.chain_id;
 
-        // Push the microphone audio into the right buffer.
-        for (i, aux_channel) in aux_inputs.iter().enumerate() {
-            if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
-                aux_buffer.extend_from_slice(&aux_channel[0..new_samples]);
+            let aux_samples = chunk.aux_samples.min(new_samples);
+            for (i, aux_channel) in chunk.aux_inputs.iter().enumerate() {
+                if let Some(aux_buffer) = self.aux_circular_buffers.get_mut(i) {
+                    aux_buffer.extend_from_slice(&aux_channel[..aux_samples]);
+                }
             }
-        }
 
-        // Create mono audio by averaging the input channels and dividing by the number of them.
-        // Iterator that yields samples from all channels at each position.
-        // Iterates from 0..no_samples
-        let mono_audio = (0..new_samples).map(|sample_idx| {
-            // Iterate across the list of channels, returning the nth sample from each.
-            let nth_samples = audio.iter().map(|channel| channel[sample_idx]);
-            // Sum the nth samples, and divide by how many samples we summed to avoid going over 1.
-            nth_samples.sum::<f32>() / audio.len() as f32
+            if !chunk.audio.is_empty() && new_samples > 0 {
+                let ch_count_f = chunk.audio.len() as f32;
+                let mono_audio = (0..new_samples).map(|sample_idx| {
+                    let sum: f32 = chunk.audio.iter().map(|ch| ch[sample_idx]).sum();
+                    sum / ch_count_f
+                });
+                self.ref_audio_mono_buffer.extend(mono_audio);
+            }
         });
 
-        // Push the mono audio into the buffer.
-        self.ref_audio_mono_buffer.extend(mono_audio);
+        if !got_chunk {
+            return false;
+        }
 
-        // Don't do anything else if the buffer has no chain id.
-        let Some(chain_id) = buffer.chain_id else { return };
+        self.advance_after_audio(chain_id, new_samples);
+        true
+    }
 
-        // If the audio coming in used the filters we expect, and we are not paused in our
-        // evolution.
+    fn advance_after_audio(&mut self, chain_id: Option<Uuid>, new_samples: usize) {
+        let Some(chain_id) = chain_id else { return };
+
         if self.filter_zone.chain_id_matches(chain_id) && !self.params.paused.value() {
             self.samples_since_calc += new_samples;
         }
 
         if (self.samples_since_calc as f32) < (FFT_SIZE as f32 * RATIO_FOR_OVERLAP) {
-            // we dont yet have enough samples for a calculation.
             return;
         }
 
-        let (score, chain_id, diff_spectrum) = self.generate_score(chain_id);
+        let (score, signal_rms, chain_id, diff_spectrum) = self.generate_score(chain_id);
 
-        match self.filter_zone.supply_filter_score(score, chain_id, diff_spectrum) {
+        match self.filter_zone.supply_filter_score(score, signal_rms, chain_id, diff_spectrum) {
             Ok(Some(new_chain)) => {
                 self.samples_since_calc = 0;
                 self.filter_zone.set_new_chain(&new_chain);
             }
-            Ok(None) => self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT,
+            Ok(None) => {
+                self.samples_since_calc =
+                    self.samples_since_calc.saturating_sub(SAMPLES_UNTIL_BETWEEN_FFT);
+            }
             Err(e) => {
-                self.samples_since_calc -= SAMPLES_UNTIL_BETWEEN_FFT;
+                self.samples_since_calc =
+                    self.samples_since_calc.saturating_sub(SAMPLES_UNTIL_BETWEEN_FFT);
                 nih_log!("error in supply filter score {}", e);
             }
         }
     }
 
-    pub fn generate_score(&mut self, chain_id: Uuid) -> (f32, Uuid, Vec<FreqValue>) {
-        let mut aux_spectrums = Vec::new();
+    pub fn generate_score(&mut self, chain_id: Uuid) -> (f32, f32, Uuid, Vec<FreqValue>) {
+        let mut aux_spectrums = Vec::with_capacity(self.aux_circular_buffers.len());
+        let mut min_aux_rms = f32::INFINITY;
 
-        // Get the spectrums for each aux channel.
         for aux_buffer in &self.aux_circular_buffers {
-            aux_spectrums.push(self.fft_zone.fft_with_smoothing(aux_buffer.as_slices()));
+            let (spectrum, rms) = self.fft_zone.fft_with_smoothing(aux_buffer.as_slices());
+            min_aux_rms = min_aux_rms.min(rms);
+            aux_spectrums.push(spectrum);
         }
 
-        // Get the spectrum for the reference audio.
-        let ref_spectrum = self.fft_zone.fft_with_smoothing(self.ref_audio_mono_buffer.as_slices());
+        let (ref_spectrum, ref_rms) =
+            self.fft_zone.fft_with_smoothing(self.ref_audio_mono_buffer.as_slices());
 
-        // Match the average levels of the reference and aux spectrums.
+        // Signal RMS is the minimum of reference and mic RMS so silence on either side gates scoring.
+        let signal_rms = ref_rms.min(min_aux_rms);
+
         level_match(&ref_spectrum, &mut aux_spectrums);
 
         let avg_aux_spectrum = get_avg_aux_spectrum(&aux_spectrums);
+        let len = avg_aux_spectrum.len().min(ref_spectrum.len());
 
-        let diff_spectrum: Vec<FreqValue> = avg_aux_spectrum
-            .iter()
-            .enumerate()
-            .map(|(i, aux_value)| FreqValue {
-                magnitude: aux_value.magnitude - ref_spectrum[i].magnitude,
-                freq: aux_value.freq,
+        let diff_spectrum: Vec<FreqValue> = (0..len)
+            .map(|i| FreqValue {
+                magnitude: avg_aux_spectrum[i].magnitude - ref_spectrum[i].magnitude,
+                freq: avg_aux_spectrum[i].freq,
             })
             .collect();
 
-        let score = diff_spectrum
-            .iter()
-            .map(|aux_value| f32::powf(f32::abs(aux_value.magnitude), 2.0))
-            .sum::<f32>()
-            / diff_spectrum.len() as f32;
+        let score = if diff_spectrum.is_empty() {
+            0.0
+        } else {
+            diff_spectrum.iter().map(|v| v.magnitude * v.magnitude).sum::<f32>()
+                / diff_spectrum.len() as f32
+        };
 
-        (score, chain_id, diff_spectrum)
+        (score, signal_rms, chain_id, diff_spectrum)
     }
 }
 
 impl Drop for BGProcessor {
     fn drop(&mut self) {
-        nih_log!("buffer zone dropped");
+        nih_log!("BGProcessor stopped cleanly");
     }
 }
 
-fn get_avg_aux_spectrum(aux_spectrums: &[Vec<FreqValue>]) -> Vec<FreqValue> {
-    let spectrum_len = aux_spectrums[0].len();
+pub(crate) fn get_avg_aux_spectrum(aux_spectrums: &[Vec<FreqValue>]) -> Vec<FreqValue> {
+    if aux_spectrums.is_empty() {
+        return Vec::new();
+    }
+    let spectrum_len = aux_spectrums.iter().map(Vec::len).min().unwrap_or(0);
 
-    let mut final_spectrum = Vec::new();
+    let mut final_spectrum = Vec::with_capacity(spectrum_len);
+    let count_f = aux_spectrums.len() as f32;
 
     for i in 0..spectrum_len {
-        let mut score = 0.0;
-        let mut freq = 0.0;
+        let mut sum = 0.0;
+        let freq = aux_spectrums[0][i].freq;
         for spectrum in aux_spectrums {
-            let value = spectrum[i];
-            score += value.magnitude;
-            freq = value.freq;
+            sum += spectrum[i].magnitude;
         }
-        final_spectrum.push(FreqValue { freq, magnitude: score / aux_spectrums.len() as f32 });
+        final_spectrum.push(FreqValue { freq, magnitude: sum / count_f });
     }
     final_spectrum
 }
@@ -260,20 +296,15 @@ fn level_match(reference_spectrum: &[FreqValue], aux_spectrums: &mut [Vec<FreqVa
     }
 }
 
-fn get_avg(thing: &[FreqValue]) -> f32 {
+fn get_avg(values: &[FreqValue]) -> f32 {
+    if values.is_empty() {
+        return 0.0;
+    }
     let mut sum = 0.0;
-    let length = thing.len();
-
-    for value in thing {
-        if !value.magnitude.is_finite() {
-            nih_error!("error in get_avg {} reported as a value", value.magnitude);
+    for value in values {
+        if value.magnitude.is_finite() {
+            sum += value.magnitude;
         }
-        sum += value.magnitude;
     }
-
-    let result = sum / length as f32;
-    if !sum.is_finite() | !result.is_finite() {
-        nih_error!("error in get_avg, sum {} result {} length {}", sum, result, length);
-    }
-    result
+    sum / values.len() as f32
 }

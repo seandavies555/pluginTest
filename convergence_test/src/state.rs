@@ -26,7 +26,8 @@ pub(crate) struct TestState {
 
 impl TestState {
     pub(crate) fn new(args: &Args, target_designs: &[FilterDesign]) -> Self {
-        let mut target_filter_processor = FilterProcessor::new(args.num_aux_channels);
+        let mut target_filter_processor =
+            FilterProcessor::new(args.num_aux_channels, args.sample_rate);
         target_filter_processor
             .update_chain(FilterChain::new_from_filters(target_designs.to_vec()));
 

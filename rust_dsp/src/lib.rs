@@ -1,9 +1,8 @@
-use num::Signed;
 use std::f32;
 
 pub mod filter;
 
-const MIN_DB: f32 = -144.0;
+pub const MIN_DB: f32 = -144.0;
 
 pub const TWO_PI: f32 = 2.0 * std::f32::consts::PI;
 
@@ -14,19 +13,25 @@ pub struct FreqValue {
 }
 
 pub fn linear_to_dbfs(linear_value: f32) -> f32 {
-    let linear_value = 20.0 * f32::log10(linear_value);
-
-    if !linear_value.is_normal() {
-        if linear_value.is_infinite() {
-            if linear_value.is_positive() {
-                return 0.0;
-            }
-            return MIN_DB;
-        } else if linear_value.is_nan() {
-            return MIN_DB;
-        }
+    if !linear_value.is_finite() || linear_value <= 0.0 {
+        return MIN_DB;
     }
-    linear_value
+    let db = 20.0 * f32::log10(linear_value);
+    if !db.is_finite() {
+        return MIN_DB;
+    }
+    db.max(MIN_DB)
+}
+
+pub fn power_to_dbfs(power_value: f32) -> f32 {
+    if !power_value.is_finite() || power_value <= 0.0 {
+        return MIN_DB;
+    }
+    let db = 10.0 * f32::log10(power_value);
+    if !db.is_finite() {
+        return MIN_DB;
+    }
+    db.max(MIN_DB)
 }
 
 pub fn dbfs_to_linear(value: f32) -> f32 {

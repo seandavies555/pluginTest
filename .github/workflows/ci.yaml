@@ -18,12 +18,6 @@ jobs:
           cache-all-crates: true
           cache-on-failure: true
 
-      - name: Cache xwin
-        uses: actions/cache@v4
-        with:
-          path: .xwin-cache
-          key: xwin-cache
-
       - name: apt update
         run: sudo apt update
 
@@ -40,9 +34,6 @@ jobs:
       - name: Install Cargo Deps
         run: ./scripts/cargo-deps.sh
 
-      - name: Build UI
-        run: ./scripts/build-ui.sh
-
       - name: Check Formatting
         run: cargo fmt --all -- --check
 
@@ -57,10 +48,6 @@ jobs:
 
       - name: License and vuln check
         run: cargo deny check
-
-      - name: Lint Audai UI
-        run: npm run lint-check
-        working-directory: audai/ui
 
       - name: Check Convergence
         run: cargo run -p convergence_test --release -- --sim-time 10 --fixed-filters --fixed-seed

@@ -1,6 +1,0 @@
-node_modules/*
-dist/*
-tests/screenshots/*
-test-results/*
-playwright-report/*
-playwright/.cache/*

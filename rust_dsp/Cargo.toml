@@ -7,7 +7,6 @@ license = "MIT"
 [dependencies]
 rand.workspace = true
 num.workspace = true
-realfft.workspace = true
 uuid.workspace = true
 rand_distr.workspace = true
 serde.workspace = true

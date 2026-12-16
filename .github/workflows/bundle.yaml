@@ -4,8 +4,8 @@ on:
 name: Create and Bundle
 
 jobs:
-  check:
-    name: Check
+  bundle-linux-and-windows:
+    name: Bundle Linux & Windows VST3
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,12 +37,33 @@ jobs:
       - name: Install Cargo Deps
         run: ./scripts/cargo-deps.sh
 
-      - name: Make Windows VST3 (has to go first to build the UI)
-        run: ./scripts/build-windows.sh
+      - name: Build Linux and Windows VST3s
+        run: ./scripts/build-all.sh --targets linux,windows --release
 
-      - name: upload artifact
+      - name: Upload Linux & Windows VST3 bundle
         uses: actions/upload-artifact@v4
         with:
-          name: bundled
-          path: target/bundled
-          retention-days: 1
+          name: audai-vst3-linux-windows
+          path: target/bundled/Audai.vst3
+          retention-days: 7
+
+  bundle-macos:
+    name: Bundle macOS Universal VST3
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-all-crates: true
+          cache-on-failure: true
+
+      - name: Build macOS Universal VST3
+        run: ./scripts/build-all.sh --targets macos --release
+
+      - name: Upload macOS Universal VST3 bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: audai-vst3-macos-universal
+          path: target/bundled/Audai.vst3
+          retention-days: 7

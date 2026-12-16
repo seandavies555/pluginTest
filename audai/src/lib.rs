@@ -1,14 +1,16 @@
-#![feature(portable_simd)]
+#![allow(semicolon_in_expressions_from_non_local_macros)]
+
 use nih_plug::editor::Editor;
 use nih_plug::prelude::*;
+use nih_plug_egui::EguiState;
 use parking_lot::Mutex;
 use rt_thread::RTProcessor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+pub mod audio_queue;
 pub mod bg_thread;
-
 pub mod rt_thread;
 pub mod ui_thread;
 
@@ -16,9 +18,10 @@ use ui_thread::UiCmd;
 
 #[derive(Params)]
 pub struct AudaiParams {
-    /// This plugin really doesn't need its own bypass parameter, but it's still useful to have a
-    /// dedicated one so it can be shown in the GUI. This is linked to the host's bypass if the
-    /// host supports it.
+    #[persist = "editor-state"]
+    pub editor_state: Arc<EguiState>,
+
+    /// Dedicated bypass parameter so it can be toggled in the GUI and synced with the host.
     #[id = "bypass"]
     pub bypass: BoolParam,
 
@@ -51,6 +54,7 @@ pub struct AudaiParams {
 impl AudaiParams {
     pub fn new(settings_changed: &Arc<AtomicBool>) -> Self {
         Self {
+            editor_state: EguiState::from_size(900, 620),
             bypass: BoolParam::new("Bypass", false),
             paused: BoolParam::new("Pause", false),
             chains_per_generation: IntParam::new(
@@ -72,7 +76,7 @@ impl AudaiParams {
             )
             .with_callback(Self::settings_changed_callback(settings_changed)),
             score_threshold: FloatParam::new(
-                "Score Threshold",
+                "Signal Silence Threshold",
                 0.0001,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
@@ -158,7 +162,10 @@ impl Plugin for Audai {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
-        nih_log!("initialise called");
+        nih_log!("initialize called");
+
+        // Drop any previous RTProcessor first so its BG thread stops cleanly before spawning a new one.
+        self.audio_processor = None;
 
         let (ui_tx, ui_rx) = mpsc::channel();
         self.audio_processor = Some(RTProcessor::new(
@@ -193,7 +200,11 @@ impl Plugin for Audai {
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(ui_thread::create_editor(self.ui_rx.clone(), self.params.clone()))
+        ui_thread::create_editor(
+            self.ui_rx.clone(),
+            self.params.clone(),
+            self.settings_changed.clone(),
+        )
     }
 }
 

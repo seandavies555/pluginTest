@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeonAudit — Audai VST3 Engineering, DSP &amp; Architecture Audit</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-elev: #121722;
+      --bg-card: #161c2a;
+      --bg-code: #0d1118;
+      --border: #253047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --cyan: #38bdf8;
+      --green: #22d38a;
+      --amber: #f59e0b;
+      --red: #f85149;
+      --purple: #a78bfa;
+      --glow-cyan: 0 0 24px rgba(56, 189, 248, 0.16);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 15% -10%, rgba(56, 189, 248, 0.12), transparent 40%),
+        radial-gradient(circle at 85% 0%, rgba(34, 211, 138, 0.08), transparent 35%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    code, pre {
+      font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+    }
+
+    code {
+      background: rgba(56, 189, 248, 0.1);
+      color: #93dcff;
+      padding: 0.12em 0.4em;
+      border-radius: 4px;
+      font-size: 0.88em;
+    }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #d6e2f5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    header.hero {
+      border: 1px solid var(--border);
+      background: linear-gradient(145deg, rgba(22, 28, 42, 0.94), rgba(14, 19, 30, 0.96));
+      border-radius: 14px;
+      padding: 28px 32px;
+      box-shadow: var(--glow-cyan);
+      margin-bottom: 24px;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 10px;
+    }
+
+    .hero-eyebrow .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.7rem, 3vw, 2.35rem);
+      letter-spacing: -0.02em;
+    }
+
+    .hero p.subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      max-width: 78ch;
+      font-size: 1rem;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi {
+      background: rgba(11, 14, 20, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    nav.toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 28px;
+    }
+
+    nav.toc a {
+      padding: 6px 12px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    nav.toc a:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      text-decoration: none;
+    }
+
+    section {
+      margin-bottom: 36px;
+    }
+
+    h2 {
+      font-size: 1.35rem;
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .arch-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+
+    .arch-card h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: var(--cyan);
+    }
+
+    .arch-card ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .arch-card li { margin-bottom: 6px; }
+    .arch-card li strong { color: var(--text); }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-btn {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-btn:hover { border-color: var(--cyan); color: var(--text); }
+    .filter-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .bug-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    article.bug-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--cyan);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+
+    article.bug-card[data-severity="critical"] { border-left-color: var(--red); }
+    article.bug-card[data-severity="high"] { border-left-color: var(--amber); }
+    article.bug-card[data-severity="medium"] { border-left-color: var(--purple); }
+
+    .bug-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .bug-title {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+
+    .bug-id {
+      color: var(--muted);
+      font-weight: 600;
+      margin-right: 6px;
+    }
+
+    .badges {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .badge-critical { color: #ff8b85; background: rgba(248, 81, 73, 0.14); border-color: rgba(248, 81, 73, 0.35); }
+    .badge-high { color: #fbbf24; background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); }
+    .badge-medium { color: #c4b5fd; background: rgba(167, 139, 250, 0.14); border-color: rgba(167, 139, 250, 0.35); }
+    .badge-fixed { color: var(--green); background: rgba(34, 211, 138, 0.12); border-color: rgba(34, 211, 138, 0.35); }
+
+    .bug-meta {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .bug-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .bug-box {
+      background: rgba(11, 14, 20, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .bug-box h4 {
+      margin: 0 0 6px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .bug-box.problem h4 { color: var(--red); }
+    .bug-box.solution h4 { color: var(--green); }
+    .bug-box p { margin: 0 0 8px; font-size: 0.91rem; color: #d0dbeb; }
+    .bug-box p:last-child { margin-bottom: 0; }
+
+    details.code-diff {
+      margin-top: 12px;
+    }
+
+    details.code-diff summary {
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--cyan);
+      padding: 4px 0;
+      user-select: none;
+    }
+
+    .diff-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .diff-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    .diff-label.before { color: #ff8b85; }
+    .diff-label.after { color: var(--green); }
+
+    .diagram-box {
+      margin-top: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      overflow-x: auto;
+    }
+
+    table.verify-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 0.9rem;
+    }
+
+    table.verify-table th,
+    table.verify-table td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.verify-table th {
+      background: var(--bg-elev);
+      color: var(--muted);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    table.verify-table tr:last-child td { border-bottom: none; }
+
+    .status-pass {
+      color: var(--green);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12.5px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media print {
+      body { background: #fff; color: #111; }
+      .controls-bar, nav.toc { display: none; }
+      article.bug-card, .arch-card, header.hero { break-inside: avoid; border-color: #ccc; background: #fff; }
+      pre { background: #f6f8fa; color: #111; border-color: #ccc; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="hero-eyebrow"><span class="dot"></span> NeonAudit Technical Report · pluginTest / Audai VST3</div>
+      <h1>Audai VST3 — Stable Rust Migration, Pure-Rust UI &amp; DSP Bug Audit</h1>
+      <p class="subtitle">
+        Comprehensive engineering record of the migration from nightly Rust + WebView/React to
+        pinned stable Rust (<code>1.100.1</code>) + native <code>nih_plug_egui</code>, unified
+        multi-platform VST3 bundling, and the resolution of all 9 DSP, real-time audio, and
+        genetic algorithm bugs discovered during the codebase audit.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Rust Toolchain</div>
+          <div class="kpi-value" style="color: var(--cyan);">1.100.1</div>
+          <div class="kpi-sub">Pinned stable (zero nightly features)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">DSP &amp; Logic Bugs Fixed</div>
+          <div class="kpi-value" style="color: var(--green);">9 / 9</div>
+          <div class="kpi-sub">2 Critical · 4 High · 3 Medium</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Unit &amp; Regression Tests</div>
+          <div class="kpi-value" style="color: var(--green);">23 / 23</div>
+          <div class="kpi-sub">15 rust_dsp + 8 audai (0 warnings)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">GA Convergence (10 min sim)</div>
+          <div class="kpi-value" style="color: var(--cyan);">63.4%</div>
+          <div class="kpi-sub">4.50 → 1.65 MSE @ 171.9× realtime</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">GUI Architecture</div>
+          <div class="kpi-value" style="color: var(--purple);">Pure Rust</div>
+          <div class="kpi-sub">nih_plug_egui (0 Node / 0 WebView)</div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="toc" aria-label="Section navigation">
+      <a href="#architecture">Architecture Simplification</a>
+      <a href="#bugs">All 9 Bugs &amp; Fixes</a>
+      <a href="#verification">Verification &amp; Multi-Platform Builds</a>
+    </nav>
+
+    <section id="architecture">
+      <h2>1. Architecture &amp; Toolchain Simplification</h2>
+      <div class="arch-grid">
+        <div class="arch-card">
+          <h3>Stable Rust 1.100.1 (Pinned)</h3>
+          <ul>
+            <li>Pinned <code>channel = "1.100.1"</code> in <code>rust-toolchain.toml</code> with all 4 cross-targets (Linux, Windows MSVC, macOS x86_64 &amp; aarch64).</li>
+            <li>Removed <code>#![feature(portable_simd)]</code> by switching FFT spectrum calculation from <code>sqrt(re²+im²)</code> to power accumulation <code>re²+im²</code>, which is both faster and auto-vectorizes on stable Rust.</li>
+            <li>Removed nightly-only <code>rustfmt.toml</code> keys and updated <code>.cargo/config.toml</code> so <code>cargo fmt</code> and <code>cargo lint -- -Dwarnings</code> pass cleanly on stable.</li>
+          </ul>
+        </div>
+        <div class="arch-card">
+          <h3>Pure-Rust Native GUI (nih_plug_egui)</h3>
+          <ul>
+            <li>Removed the forked <code>nih_plug_webview</code> crate, <code>wry</code>, GTK3/WebKit2GTK/libsoup Linux deps, Windows WebView2 runtime dependency, Node/npm/React/esbuild/Playwright, <code>gui.html</code>, and JSON IPC.</li>
+            <li>Implemented native <code>egui 0.31</code> GUI in <code>audai/src/ui_thread/mod.rs</code>: log-frequency canvas plot with toggleable curves, filter node markers, hover crosshair + interpolated readout, collapsible fitness history chart, and <code>ParamSlider</code> controls synced directly with DAW automation.</li>
+          </ul>
+        </div>
+        <div class="arch-card">
+          <h3>Single Multi-Platform Build Script</h3>
+          <ul>
+            <li>Added <code>scripts/build-all.sh</code> to bundle Linux (<code>x86_64-linux</code>) and Windows (<code>x86_64-win</code> via <code>cargo-xwin</code>) release VST3s in a single command without any JS build step.</li>
+            <li>Expanded <code>.github/workflows/bundle.yaml</code> into a 2-job matrix: <code>ubuntu-latest</code> (Linux + Windows VST3) and <code>macos-latest</code> (Universal Intel + Apple Silicon VST3 via <code>bundle-universal</code>).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="bugs">
+      <h2>
+        <span>2. DSP, Real-Time Audio &amp; GA Bugs Fixed</span>
+      </h2>
+
+      <div class="controls-bar" role="toolbar" aria-label="Filter bugs by severity">
+        <button type="button" class="filter-btn active" data-filter="all">All (9)</button>
+        <button type="button" class="filter-btn" data-filter="critical">Critical (2)</button>
+        <button type="button" class="filter-btn" data-filter="high">High (4)</button>
+        <button type="button" class="filter-btn" data-filter="medium">Medium (3)</button>
+        <button type="button" class="filter-btn" id="toggle-all-diffs" style="margin-left: auto;">Expand All Code Diffs</button>
+      </div>
+
+      <div class="bug-list">
+
+        <!-- BUG 1 -->
+        <article class="bug-card" data-severity="critical">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#1</span> Circular Buffer Wrap-Around Analyzed Stale Audio</h3>
+            <div class="badges">
+              <span class="badge badge-critical">Critical</span>
+              <span class="badge badge-fixed">Fixed &amp; Tested</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            File: <code>audai/src/bg_thread/fft_mgr.rs</code> · Function: <code>FftMgr::apply_window_and_rms</code> · Regression test: <code>test_circular_buffer_wraparound_reads_newest_samples</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                <code>CircularBuffer::as_slices()</code> exposes <code>(first, second)</code> where <code>first</code> holds older samples and <code>second</code> holds newer samples.
+                With <code>BUFFER_SIZE = 480,000</code> and <code>FFT_SIZE = 131,072</code>, <code>start = 348,928</code>.
+              </p>
+              <p>
+                Whenever <code>first.len() &lt;= start</code> (~72% of the time after wrap-around), the old code set <code>values_from_first = 0</code> and copied <code>second[0..FFT_SIZE]</code> — the <strong>oldest</strong> part of <code>second</code> instead of the <strong>newest</strong> tail. That scored stale audio up to ~3.6 seconds old from previous filter chains.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                Compute <code>start = (first.len() + second.len()).saturating_sub(FFT_SIZE)</code>. When <code>first.len() &gt; start</code>, read <code>first[start..]</code> followed by <code>second[..remaining]</code>. Otherwise, read <code>second[start - first.len() .. start - first.len() + FFT_SIZE]</code> — always the exact most recent <code>FFT_SIZE</code> samples.
+              </p>
+              <p>
+                Also accumulates unwindowed <code>f64</code> sum-of-squares in the same pass to return exact window RMS for silence gating.
+              </p>
+            </div>
+          </div>
+          <div class="diagram-box">
+            <svg viewBox="0 0 760 112" width="100%" height="112" role="img" aria-label="Circular buffer wrap-around slice diagram">
+              <text x="10" y="18" fill="#8b9bb4" font-size="11" font-family="monospace">Logical order: oldest ──────────────────────────────────────────────────────────► newest (480,000 samples)</text>
+              <rect x="10" y="28" width="260" height="32" rx="4" fill="#1e293b" stroke="#475569"/>
+              <text x="140" y="48" fill="#cbd5e1" font-size="12" text-anchor="middle" font-family="monospace">first (200,000 samples)</text>
+              <rect x="274" y="28" width="476" height="32" rx="4" fill="#172554" stroke="#38bdf8"/>
+              <text x="512" y="48" fill="#bae6fd" font-size="12" text-anchor="middle" font-family="monospace">second (280,000 samples)</text>
+              <rect x="274" y="68" width="196" height="26" rx="4" fill="rgba(248,81,73,0.22)" stroke="#f85149"/>
+              <text x="372" y="85" fill="#ff8b85" font-size="11" text-anchor="middle" font-family="monospace">OLD BUG: second[0..131072] (stale!)</text>
+              <rect x="554" y="68" width="196" height="26" rx="4" fill="rgba(34,211,138,0.22)" stroke="#22d38a"/>
+              <text x="652" y="85" fill="#22d38a" font-size="11" text-anchor="middle" font-family="monospace">FIXED: tail of second (newest!)</text>
+            </svg>
+          </div>
+          <details class="code-diff">
+            <summary>View before / after code</summary>
+            <div class="diff-grid">
+              <div>
+                <div class="diff-label before">Before (buggy)</div>
+                <pre>let start = BUFFER_SIZE - FFT_SIZE;
+let values_from_first = if first.len() &gt; start { first.len() - start } else { 0 };
+let values_from_second = FFT_SIZE - values_from_first;
+// When values_from_first == 0, reads second[0..FFT_SIZE] (stale!)
+for (i, value) in second.iter().enumerate().take(values_from_second) {
+    self.windowed_values[i + values_from_first] = self.precompute_window[...] * value;
+}</pre>
+              </div>
+              <div>
+                <div class="diff-label after">After (fixed)</div>
+                <pre>if first.len() &gt; start {
+    // Span tail of `first` and head of `second`.
+    ...
+} else {
+    let second_start = start - first.len();
+    let second_slice = &amp;second[second_start..second_start + FFT_SIZE];
+    for (dst, (&amp;w, &amp;s)) in self.windowed_values[..FFT_SIZE]
+        .iter_mut()
+        .zip(self.precompute_window[..FFT_SIZE].iter().zip(second_slice.iter()))
+    {
+        sum_sq += f64::from(s) * f64::from(s);
+        *dst = w * s;
+    }
+}</pre>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- BUG 2 -->
+        <article class="bug-card" data-severity="critical">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#2</span> Dropped Audio Blocks Between RT and BG Threads (triple_buffer + 10 ms Sleep)</h3>
+            <div class="badges">
+              <span class="badge badge-critical">Critical</span>
+              <span class="badge badge-fixed">Fixed &amp; Tested</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            Files: <code>audai/src/audio_queue.rs</code>, <code>audai/src/bg_thread/mod.rs</code>, <code>audai/src/rt_thread/mod.rs</code> · Regression test: <code>audio_queue::tests::preserves_fifo_order_without_dropping</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                <code>triple_buffer</code> only preserves the single most recent audio block. Meanwhile <code>BGProcessor::main</code> slept a fixed <code>10 ms</code> per iteration.
+              </p>
+              <p>
+                At 48 kHz with typical 128- or 256-sample DAW block sizes (2.67 ms / 5.33 ms callback intervals), <strong>50%–75% of audio buffers were overwritten before being read</strong>, injecting time-domain discontinuities and broadband spectral leakage into every FFT.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                Replaced <code>triple_buffer</code> with a custom lock-free, zero-RT-allocation <strong>64-slot SPSC ring buffer</strong> (<code>AudioChunkProducer</code> / <code>AudioChunkConsumer</code>) synchronized via <code>Acquire</code>/<code>Release</code> atomics.
+              </p>
+              <p>
+                <code>BGProcessor::main</code> now drains every queued chunk in FIFO order in a tight loop and only sleeps <code>2 ms</code> when the queue is empty.
+              </p>
+            </div>
+          </div>
+          <details class="code-diff">
+            <summary>View before / after code</summary>
+            <div class="diff-grid">
+              <div>
+                <div class="diff-label before">Before (buggy)</div>
+                <pre>loop {
+    if self.updated_audio_available() {
+        self.handle_new_audio(); // Only sees latest block!
+    }
+    sleep(Duration::from_millis(10)); // Drops 2-4 blocks per sleep
+}</pre>
+              </div>
+              <div>
+                <div class="diff-label after">After (fixed)</div>
+                <pre>while !self.shutdown.load(Ordering::Acquire) {
+    let mut processed_any = false;
+    while self.process_next_chunk() {
+        processed_any = true; // Drains all queued chunks in FIFO order
+    }
+    if !processed_any {
+        sleep(Duration::from_millis(2));
+    }
+}</pre>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- BUG 3 -->
+        <article class="bug-card" data-severity="high">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#3</span> Spectrum Smoothing Math Bias, Empty -144 dB Bands &amp; Dropped Nyquist/Final Band</h3>
+            <div class="badges">
+              <span class="badge badge-high">High</span>
+              <span class="badge badge-fixed">Fixed &amp; Tested</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            Files: <code>audai/src/bg_thread/fft_mgr.rs</code>, <code>rust_dsp/src/lib.rs</code> · Regression test: <code>test_high_sample_rate_no_empty_minus_144_bands</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                1. <code>take_abs_of_spectrum</code> stepped by 8 over <code>65,537</code> bins (odd), silently dropping Nyquist bin <code>65,536</code>, and computed 65,536 expensive <code>sqrt()</code> calls requiring nightly <code>portable_simd</code>.
+              </p>
+              <p>
+                2. <code>smoothen_audio</code> summed raw linear magnitudes (violating Parseval's power addition), used <code>if freq &gt; upper_edge</code> instead of <code>while</code> (emitting <code>-144 dB</code> empty bands at 96/192 kHz), and never flushed the final band after the loop ended.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                Switched to squared-magnitude power <code>re² + im²</code> across all <code>spectrum.len()</code> bins (auto-vectorizing on stable Rust without <code>sqrt</code>) and normalized 1/12-octave band power by Hann mainlobe energy <code>(3/32) · N²</code> via <code>power_to_dbfs</code>.
+              </p>
+              <p>
+                Replaced <code>if</code> with <code>while freq &gt;= upper_edge</code>, skipped empty bands (`bin_count == 0`), and flushed the trailing band after iteration.
+              </p>
+            </div>
+          </div>
+          <details class="code-diff">
+            <summary>View before / after code</summary>
+            <div class="diff-grid">
+              <div>
+                <div class="diff-label before">Before (buggy)</div>
+                <pre>if freq &gt; upper_edge {
+    results.push(FreqValue {
+        magnitude: linear_to_dbfs(running_total / self.spectrum.len() as f32),
+        freq: f32::sqrt(lower_edge * upper_edge),
+    });
+    running_total = 0.0;
+    lower_edge = upper_edge;
+    upper_edge = lower_edge * f32::powf(2.0, OCT_FRAC);
+}
+// Final band never pushed; empty bands push -144 dB</pre>
+              </div>
+              <div>
+                <div class="diff-label after">After (fixed)</div>
+                <pre>while freq &gt;= upper_edge &amp;&amp; lower_edge &lt; max_freq {
+    if bin_count &gt; 0 {
+        results.push(FreqValue {
+            magnitude: power_to_dbfs(running_power / HANN_POWER_NORM),
+            freq: f32::sqrt(lower_edge * upper_edge),
+        });
+    }
+    running_power = 0.0;
+    bin_count = 0;
+    lower_edge = upper_edge;
+    upper_edge = lower_edge * band_ratio;
+}
+// Plus final band flush after loop</pre>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- BUG 4 -->
+        <article class="bug-card" data-severity="high">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#4</span> Silence Gate Rejected Converged Solutions Near Zero Error</h3>
+            <div class="badges">
+              <span class="badge badge-high">High</span>
+              <span class="badge badge-fixed">Fixed &amp; Tested</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            Files: <code>audai/src/bg_thread/filter_mgr.rs</code>, <code>audai/src/bg_thread/mod.rs</code> · Regression test: <code>accepts_perfect_zero_score_when_signal_is_present</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                <code>supply_filter_score</code> checked <code>if score &gt; self.settings.score_threshold</code> to ignore silence. Because <code>score</code> is the spectral error (MSE), a perfectly converged flat room response (<code>score → 0</code>) was mistakenly discarded as silence, stalling evolution on the best candidate!
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                <code>BGProcessor::generate_score</code> now computes actual linear RMS amplitude for both reference and mic buffers and passes <code>signal_rms = ref_rms.min(min_aux_rms)</code>.
+              </p>
+              <p>
+                <code>supply_filter_score</code> gates on <code>signal_rms &gt; self.settings.score_threshold</code> (default <code>0.0001</code> ≈ -80 dBFS), rejecting silence while always accepting near-zero error measurements.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- BUG 5 -->
+        <article class="bug-card" data-severity="high">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#5</span> RT Thread Out-of-Bounds Panic Risk &amp; Multi-Bus Aux Channel Overwrite</h3>
+            <div class="badges">
+              <span class="badge badge-high">High</span>
+              <span class="badge badge-fixed">Fixed</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            File: <code>audai/src/rt_thread/mod.rs</code> · Function: <code>RTProcessor::new</code>, <code>RTProcessor::send_audio_to_bg</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                Buffer storage was hardcoded to <code>MAX_AUDIO = 7068</code> and <code>MAX_AUX = 2</code>. Any DAW passing a larger block size or more aux channels caused an index-out-of-bounds panic on the real-time audio thread.
+              </p>
+              <p>
+                Additionally, iterating <code>for aux in aux_inputs.inputs.iter()</code> reset <code>aux_no</code> to 0 on every bus, overwriting earlier aux channels.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                Allocated chunk buffers from <code>buffer_config.max_buffer_size</code> and summed channel counts across all <code>audio_io_layout.aux_input_ports</code>.
+              </p>
+              <p>
+                Switched to bounds-checked <code>copy_from_slice</code> with a monotonically incrementing <code>aux_dst_idx</code> across all aux buses and removed RT-thread debug logging.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- BUG 6 -->
+        <article class="bug-card" data-severity="high">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#6</span> Audible Clicks/Transients &amp; RT Allocations When Swapping Filter Chains</h3>
+            <div class="badges">
+              <span class="badge badge-high">High</span>
+              <span class="badge badge-fixed">Fixed</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            File: <code>audai/src/rt_thread/filter_processor.rs</code> · Struct: <code>FilterProcessor</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                <code>update_chain</code> replaced all biquad coefficients instantaneously in a single block while reusing old Direct Form I filter state (<code>x1, x2, y1, y2</code>) from unrelated frequencies and Qs, creating audible pops/clicks and occasional loud filter transients.
+              </p>
+              <p>
+                Changing filter count also allocated new <code>Vec&lt;FilterChainTaps&gt;</code> on the RT thread, and replacing <code>current_chain</code> dropped the previous chain's heap <code>Vec</code> on the RT thread.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                Pre-allocated two fixed-capacity tap banks (<code>active_taps</code> + <code>fading_taps</code>, sized to <code>MAX_FILTERS_PER_CHAIN = 20</code>) so the RT thread never allocates.
+              </p>
+              <p>
+                On chain update, the outgoing chain moves to <code>fading_chain</code> while the new chain starts on freshly zeroed taps and linearly crossfades over <strong>30 ms</strong>. Retired chains are sent back to <code>BGProcessor</code> via <code>recycle_tx</code> for off-RT deallocation.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- BUG 7 -->
+        <article class="bug-card" data-severity="medium">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#7</span> Biquad Nyquist Instability, Low-Frequency f32 Precision Loss &amp; Linear Q Sampling</h3>
+            <div class="badges">
+              <span class="badge badge-medium">Medium</span>
+              <span class="badge badge-fixed">Fixed &amp; Tested</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            Files: <code>rust_dsp/src/filter/design.rs</code>, <code>rust_dsp/src/filter/taps.rs</code> · Regression tests: <code>test_nyquist_clamping_low_sample_rate</code>, <code>low_freq_at_high_sample_rate_accurate</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                <code>FC_MAX = 20,000 Hz</code> exceeded Nyquist on sample rates &le; 40 kHz (producing unstable poles). Direct Form I in <code>f32</code> suffered coefficient quantization noise at 20–60 Hz @ 96 kHz and lacked denormal flushing.
+              </p>
+              <p>
+                <code>FilterDesign::new_random</code> sampled <code>Q</code> linearly instead of log-uniformly (over-representing narrow high-Q filters), and <code>get_response_at_f</code> executed 6 redundant <code>Complex::exp()</code> calls per frequency point.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                Added <code>max_safe_fc(sample_rate) = (sample_rate * 0.45).min(FC_MAX)</code> and clamped cutoffs in <code>FilterDesign::new</code>. Upgraded coefficients and state to <strong><code>f64</code> Transposed Direct Form II</strong> with denormal flushing (<code>&lt; 1e-25 → 0.0</code>).
+              </p>
+              <p>
+                Switched random <code>Q</code> sampling to log-uniform and optimized <code>get_response_at_f</code> to compute a single <code>Complex::from_polar(1.0, -omega)</code>.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- BUG 8 -->
+        <article class="bug-card" data-severity="medium">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#8</span> FilterChain::get_transfer_function Ignored min_f Parameter</h3>
+            <div class="badges">
+              <span class="badge badge-medium">Medium</span>
+              <span class="badge badge-fixed">Fixed &amp; Tested</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            File: <code>rust_dsp/src/filter/chain.rs</code> · Regression test: <code>transfer_function_respects_min_f</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                Line 33 hardcoded <code>let freq = 20.0 * f32::powf(2.0, power)</code>, silently ignoring any caller-supplied <code>min_f</code> value and shifting the returned curve to the wrong frequency range.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                Computed <code>(min_f as f32 * 2.0_f32.powf(power)).min(max_f as f32)</code> across <code>0..=values</code> with input guards for <code>min_f == 0</code> or <code>max_f &lt;= min_f</code>.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- BUG 9 -->
+        <article class="bug-card" data-severity="medium">
+          <div class="bug-header">
+            <h3 class="bug-title"><span class="bug-id">#9</span> GA Population Stalls, NaN Panic, Pause UX &amp; Background Thread Leak</h3>
+            <div class="badges">
+              <span class="badge badge-medium">Medium</span>
+              <span class="badge badge-fixed">Fixed &amp; Tested</span>
+            </div>
+          </div>
+          <div class="bug-meta">
+            Files: <code>audai/src/bg_thread/filter_mgr.rs</code>, <code>audai/src/bg_thread/mod.rs</code>, <code>audai/src/rt_thread/mod.rs</code>
+          </div>
+          <div class="bug-columns">
+            <div class="bug-box problem">
+              <h4>Root Cause &amp; Impact</h4>
+              <p>
+                1. Checking <code>next_index == chains_per_generation</code> instead of <code>chain_pool.len()</code> permanently stalled the GA if crossover produced fewer chains; <code>promotion_percentage == 0</code> emptied the population; <code>partial_cmp().unwrap()</code> panicked on <code>NaN</code>.
+              </p>
+              <p>
+                2. Pausing evolution left an arbitrary mid-test candidate active instead of the best chain found.
+              </p>
+              <p>
+                3. <code>BGProcessor::main</code> was an infinite <code>loop {}</code> with no shutdown signal, leaking a spinning background thread on every sample-rate change or plugin unload.
+              </p>
+            </div>
+            <div class="bug-box solution">
+              <h4>Fix Applied</h4>
+              <p>
+                1. Checked <code>next_index &gt;= self.chain_pool.len()</code>, clamped <code>num_promoted &gt;= 1</code>, topped up any crossover shortfall with random valid chains, and replaced <code>partial_cmp().unwrap()</code> with <code>f32::total_cmp</code>.
+              </p>
+              <p>
+                2. Tracked <code>best_chain</code> on <code>FilterMgr</code>; pausing immediately applies <code>best_chain</code> to RT, and unpausing resumes the active candidate cleanly.
+              </p>
+              <p>
+                3. Added <code>shutdown: Arc&lt;AtomicBool&gt;</code> and implemented <code>Drop for RTProcessor</code> to signal shutdown and <code>join()</code> the BG thread cleanly.
+              </p>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <section id="verification">
+      <h2>3. Verification &amp; Multi-Platform Build Results</h2>
+      <table class="verify-table">
+        <thead>
+          <tr>
+            <th>Check / Target</th>
+            <th>Command</th>
+            <th>Result</th>
+            <th>Measured Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Formatting (Stable 1.100.1)</td>
+            <td><code>cargo fmt --all -- --check</code></td>
+            <td class="status-pass">PASS</td>
+            <td>All crates formatted cleanly on stable rustfmt</td>
+          </tr>
+          <tr>
+            <td>Pedantic Clippy</td>
+            <td><code>cargo lint -- -Dwarnings</code></td>
+            <td class="status-pass">PASS</td>
+            <td>0 warnings across <code>audai</code>, <code>rust_dsp</code>, <code>xtask</code>, <code>convergence_test</code></td>
+          </tr>
+          <tr>
+            <td>Unit &amp; Regression Tests</td>
+            <td><code>cargo test</code></td>
+            <td class="status-pass">PASS</td>
+            <td>23 / 23 passed (15 in <code>rust_dsp</code>, 8 in <code>audai</code>) in 0.07s</td>
+          </tr>
+          <tr>
+            <td>GA Convergence Simulation</td>
+            <td><code>cargo run -p convergence_test --release -- --sim-time 10 --fixed-filters --fixed-seed</code></td>
+            <td class="status-pass">PASS</td>
+            <td>9 generations in 3.49s (171.9× realtime); MSE 4.500 → 1.646 (63.42% reduction)</td>
+          </tr>
+          <tr>
+            <td>Multi-Platform VST3 Bundle</td>
+            <td><code>./scripts/build-all.sh --targets linux,windows --release</code></td>
+            <td class="status-pass" id="bundle-status">PASS</td>
+            <td id="bundle-details">Linux <code>x86_64-linux/Audai.so</code> (6.8 MB) + Windows <code>x86_64-win/Audai.vst3</code> (4.7 MB) built in 53s inside <code>target/bundled/Audai.vst3</code></td>
+          </tr>
+          <tr>
+            <td>macOS Universal VST3</td>
+            <td><code>.github/workflows/bundle.yaml</code> (<code>macos-latest</code>)</td>
+            <td class="status-pass">CONFIGURED</td>
+            <td>Runs <code>./scripts/build-all.sh --targets macos --release</code> (<code>bundle-universal</code>)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      <span>Generated by NeonAudit · Audai VST3 Pure-Rust Modernization</span>
+      <span>Workspace: <code>/home/seand/repos/pluginTest</code> · Toolchain: <code>rustc 1.100.1</code></span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const buttons = document.querySelectorAll('.filter-btn[data-filter]');
+      const cards = document.querySelectorAll('article.bug-card');
+      const toggleBtn = document.getElementById('toggle-all-diffs');
+      const details = document.querySelectorAll('details.code-diff');
+      let expanded = false;
+
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          buttons.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const filter = btn.getAttribute('data-filter');
+          cards.forEach((card) => {
+            const match = filter === 'all' || card.getAttribute('data-severity') === filter;
+            card.style.display = match ? '' : 'none';
+          });
+        });
+      });
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+          expanded = !expanded;
+          details.forEach((d) => { d.open = expanded; });
+          toggleBtn.textContent = expanded ? 'Collapse All Code Diffs' : 'Expand All Code Diffs';
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

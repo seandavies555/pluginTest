@@ -301,4 +301,45 @@ mod bell {
 
         assert!(measured_change.abs() < 0.005, "measured change was {measured_change}");
     }
+
+    #[test]
+    fn low_freq_at_high_sample_rate_accurate() {
+        let fs = 96000.0;
+        let gain = -6.0;
+        let filter_freq = 25.0;
+        let q = 2.0;
+
+        // 2 seconds of 25 Hz sine wave at 96 kHz
+        let inputs = generate_sine_wave(2000, filter_freq, fs as u32);
+        let mut taps = FilterTaps::new();
+        let design = FilterDesign::new(q, filter_freq, gain, fs, FilterType::Bell);
+
+        let mut outputs = inputs.clone();
+        taps.supply_samples_with_design(&mut outputs, &design);
+
+        // Measure steady-state second half
+        let half = inputs.len() / 2;
+        let in_sum: f32 = inputs[half..].iter().map(|v| v.abs()).sum();
+        let out_sum: f32 = outputs[half..].iter().map(|v| v.abs()).sum();
+        let measured_change = linear_to_dbfs(out_sum / in_sum);
+
+        let measured_diff = (gain - measured_change).abs();
+        assert!(measured_diff < 0.05, "measured diff at 25Hz/96kHz was {measured_diff}");
+    }
+}
+
+mod chain {
+    use super::*;
+    use crate::filter::chain::FilterChain;
+
+    #[test]
+    fn transfer_function_respects_min_f() {
+        let design = FilterDesign::new(2.0, 500.0, -6.0, 48000.0, FilterType::Bell);
+        let chain = FilterChain::new_from_filters(vec![design]);
+
+        let tf = chain.get_transfer_function(100, 1600, 12);
+        assert!(!tf.is_empty());
+        assert!((tf.first().unwrap().freq - 100.0).abs() < 0.01);
+        assert!((tf.last().unwrap().freq - 1600.0).abs() < 0.01);
+    }
 }

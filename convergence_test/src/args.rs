@@ -1,7 +1,9 @@
 use audai::AudaiParams;
 use clap::Parser;
-use nih_plug::params::{BoolParam, FloatParam, IntParam};
+use nih_plug::params::{FloatParam, IntParam};
 use nih_plug::prelude::{FloatRange, IntRange};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 /// Command line arguments for the convergence test
 #[derive(Parser, Debug)]
@@ -76,45 +78,43 @@ pub(crate) struct Args {
 
 impl From<&Args> for AudaiParams {
     fn from(val: &Args) -> Self {
-        AudaiParams {
-            bypass: BoolParam::new("Bypass", false),
-            paused: BoolParam::new("Pause", false),
-            chains_per_generation: IntParam::new(
-                "Chains Per Generation",
-                val.chains_per_generation as i32,
-                IntRange::Linear { min: 1, max: 100 },
-            ),
-            filters_per_chain: IntParam::new(
-                "Filters Per Chain",
-                val.filters_per_chain as i32,
-                IntRange::Linear { min: 1, max: 20 },
-            ),
-            scores_needed: IntParam::new(
-                "Scores Needed",
-                val.scores_needed as i32,
-                IntRange::Linear { min: 1, max: 100 },
-            ),
-            score_threshold: FloatParam::new(
-                "Score Threshold",
-                val.score_threshold,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            ),
-            promotion_percentage: FloatParam::new(
-                "Promotion Percentage",
-                val.promotion_percentage,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            ),
-            random_percentage: FloatParam::new(
-                "Random Percentage",
-                val.random_percentage,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            ),
-            max_attempts: IntParam::new(
-                "Max Attempts",
-                val.max_attempts as i32,
-                IntRange::Linear { min: 1, max: 10000 },
-            ),
-        }
+        let mut params = AudaiParams::new(&Arc::new(AtomicBool::new(false)));
+        params.chains_per_generation = IntParam::new(
+            "Chains Per Generation",
+            val.chains_per_generation as i32,
+            IntRange::Linear { min: 1, max: 100 },
+        );
+        params.filters_per_chain = IntParam::new(
+            "Filters Per Chain",
+            val.filters_per_chain as i32,
+            IntRange::Linear { min: 1, max: 20 },
+        );
+        params.scores_needed = IntParam::new(
+            "Scores Needed",
+            val.scores_needed as i32,
+            IntRange::Linear { min: 1, max: 100 },
+        );
+        params.score_threshold = FloatParam::new(
+            "Signal Silence Threshold",
+            val.score_threshold,
+            FloatRange::Linear { min: 0.0, max: 1.0 },
+        );
+        params.promotion_percentage = FloatParam::new(
+            "Promotion Percentage",
+            val.promotion_percentage,
+            FloatRange::Linear { min: 0.0, max: 1.0 },
+        );
+        params.random_percentage = FloatParam::new(
+            "Random Percentage",
+            val.random_percentage,
+            FloatRange::Linear { min: 0.0, max: 1.0 },
+        );
+        params.max_attempts = IntParam::new(
+            "Max Attempts",
+            val.max_attempts as i32,
+            IntRange::Linear { min: 1, max: 10000 },
+        );
+        params
     }
 }
 

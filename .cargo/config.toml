@@ -1,7 +1,7 @@
 [alias]
 lint = "clippy --all-targets --color always "
 lint_fix = "clippy --all-targets --fix --allow-dirty --allow-staged --color always "
-format = " +nightly fmt"
+format = "fmt"
 xtask = "run --package xtask --"
 build_windows = "xwin build --target x86_64-pc-windows-msvc"
 

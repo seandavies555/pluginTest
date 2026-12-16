@@ -83,8 +83,7 @@ pub fn main_with_args(command_name: &str, args: impl IntoIterator<Item = String>
 
     let mut args = args.into_iter();
     let usage_string = build_usage_string(command_name);
-    let command =
-        args.next().with_context(|| format!("Missing command name\n\n{usage_string}",))?;
+    let command = args.next().with_context(|| format!("Missing command name\n\n{usage_string}"))?;
     match command.as_str() {
         "bundle" => {
             // For convenience's sake we'll allow building multiple packages with `-p` just like

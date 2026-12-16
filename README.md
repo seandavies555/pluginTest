@@ -1,22 +1,22 @@
 # Audai Audio Plugin
 
+Pure-Rust VST3 plugin for autonomous room correction using real-time biquad filtering, FFT power-spectrum analysis, genetic algorithm filter optimization, and a native `egui` GUI (`nih_plug_egui`).
+
 ## Building from Source
 
 ### Prerequisites
 
 #### All Platforms
-- Rust toolchain (latest stable)
+- Rust toolchain (pinned in [rust-toolchain.toml](rust-toolchain.toml) to stable `1.100.1`)
 - Git
-
-Install Rust from [rustup.rs](https://rustup.rs/)
 
 #### Linux
 ```bash
 ./scripts/install-deps.sh
+./scripts/cargo-deps.sh
 ```
 
 #### macOS
-Xcode Command Line Tools:
 ```bash
 xcode-select --install
 ```
@@ -24,67 +24,26 @@ xcode-select --install
 #### Windows
 Visual Studio Build Tools with C++ development tools installed.
 
-### Build Instructions
+### Single-Command Multi-Platform Build
 
-#### Linux and macOS
+Build VST3 bundles using a single script (no Node/npm or WebView runtime needed):
 
-1. Clone the repository:
 ```bash
-git clone <repository-url>
-cd pluginTest
+# On Linux: builds both Linux (x86_64) and Windows (x86_64 via cargo-xwin) release VST3s
+./scripts/build-all.sh
+
+# Select specific targets
+./scripts/build-all.sh --targets linux
+./scripts/build-all.sh --targets windows
+./scripts/build-all.sh --targets macos   # Universal x86_64 + aarch64 (run on macOS)
 ```
 
-2. Install cargo dependencies:
-```bash
-./scripts/install-cargo-deps.sh
-```
+Output bundle location: `target/bundled/Audai.vst3`
 
-3. Build the plugin:
-```bash
-cargo xtask bundle audai --release
-```
-
-4. The VST3 plugin will be located at:
-   - Linux: `target/bundled/audai.vst3`
-   - macOS: `target/bundled/audai.vst3`
-
-#### Windows
-
-1. Clone the repository:
-```bash
-git clone <repository-url>
-cd pluginTest
-```
-
-2. Install cargo-bundler:
-```bash
-cargo install cargo-bundler
-```
-
-3. Build the plugin:
-```bash
-cargo xtask bundle audai --release
-```
-
-4. The VST3 plugin will be located at:
-   - `target\bundled\audai.vst3`
+For macOS Universal + Linux + Windows CI builds, trigger the **Create and Bundle** GitHub Actions workflow (`.github/workflows/bundle.yaml`).
 
 ### Installing the Plugin
 
-#### Linux
-Copy the VST3 bundle to:
-```bash
-~/.vst3/
-```
-
-#### macOS
-Copy the VST3 bundle to:
-```bash
-~/Library/Audio/Plug-Ins/VST3/
-```
-
-#### Windows
-Copy the VST3 bundle to:
-```
-C:\Program Files\Common Files\VST3\
-```
+- **Linux:** `~/.vst3/`
+- **macOS:** `~/Library/Audio/Plug-Ins/VST3/`
+- **Windows:** `C:\Program Files\Common Files\VST3\`

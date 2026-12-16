@@ -26,7 +26,7 @@ jobs:
 
       - name: Read apt packages
         id: apt-packages
-        run: echo "packages=$(cat apt-packages.txt | tr '\n' ' ')" >> $GITHUB_OUTPUT
+        run: echo "packages=$(./scripts/install-deps.sh --print)" >> $GITHUB_OUTPUT
 
       - name: Cache/install apt packages
         uses: awalsh128/cache-apt-pkgs-action@latest

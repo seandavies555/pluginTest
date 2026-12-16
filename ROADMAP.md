@@ -1,80 +1,18 @@
-# Audai Plugin - Roadmap
-
-This document outlines planned features, improvements, and future directions for the Audai audio analysis and filter optimization plugin.
+# Audai — Roadmap
 
 ## Current Status
 
-The plugin currently provides:
+Audai is a pure-Rust autonomous room-correction tool shipping as both a **VST3 plugin** (`audai-vst3`) and a **standalone desktop application** (`audai-app`), featuring:
 
-- Real-time STF (Short-Time Fourier) analysis with frequency visualization
-- Genetic algorithm-based filter chain optimization
-- Web-based UI with interactive graph display
-- Filter chain visualization and parameter display
-- Bypass and pause evolution controls
+- Welch power-spectrum transfer-function estimation with acoustic delay compensation (manual + GCC-PHAT auto-detection)
+- Dual optimization modes: **Fast Calibration** (deterministic greedy + coordinate-descent parametric EQ) and **Genetic Algorithm**
+- Configurable EQ topology (Bell, LowShelf, HighShelf, cut/boost bounds, Linked Stereo or Dual-Mono L/R) and target tilt curve
+- Standalone Pink Noise Calibration and Live Passthrough routing via `cpal`
+- Shared `egui` UI with live frequency-response traces, filter cards, fitness history sparkline, DAW/app state persistence, and JSON preset export/import
+- Single-script multi-platform release bundling (`scripts/build-all.sh`), strict Clippy CI, and end-to-end verification (`e2e-test`)
 
-## Planned Features
+## Remaining Planned Features
 
-### Genetic Algorithm Improvements
-
-- Configurable GA parameters (population size, mutation rate, etc.)
-- Real-time fitness visualization
-- Generation history tracking and replay
-
-### Audio Analysis Enhancements
-
-- Multiple window functions for FFT analysis
-- Adjustable FFT size and overlap
-- User-configurable delay time for time-aligning aux inputs with main inputs
-- User-configurable number of aux inputs
-
-### Export and Documentation
-
-- Export filter coefficients (CSV, JSON)
-- Export frequency response plots (PNG, SVG)
-
-### Performance Optimizations
-
-- SIMD optimizations for filter processing
-- Reduced memory allocations in RT thread
-
-### UI/UX Improvements
-
-- Tooltips and help system
-
-### Advanced Features
-
-- Multi-band optimization (separate GA per frequency band)
-- Dynamic filter adaptation based on input signal characteristics
-- A/B comparison mode for filter chains
-- Integration with external target curve sources
-
-### Code Quality
-
-- Add comprehensive unit tests for DSP functions
-- Integration tests for genetic algorithm convergence
-- UI component testing
-- Error handling improvements throughout codebase
-
-### Architecture
-
-- Make filter_zone constants into user-configurable parameters. Need to determine which parameters can be changed during algorithm evolution and which require restarting the algorithm (e.g., population size likely requires restart, while mutation rate might be adjustable on-the-fly)
-
-### Build System
-
-- Automated CI/CD pipeline
-- Cross-platform testing (Linux, macOS, Windows)
-- Binary distribution via GitHub releases
-- Installer creation for plugin formats
-
-### Future Directions
-
-- Machine learning-based filter optimization
-- Standalone application version
-
-## Contributing
-
-For feature requests or suggestions, please open an issue or pull request on the GitHub repository.
-
----
-
-**Last Updated**: 2025-10-01
+- **A/B chain comparison slots** — switch directly between two learned or imported filter chains
+- **External target curve import** — load custom house/Harman/REW `.txt` target curves in addition to tilt slope
+- **Distribution & packaging** — tagged GitHub Releases and native installers (`.msi`, `.pkg`, `.deb`)

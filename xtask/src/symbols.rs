@@ -5,7 +5,7 @@ use std::path::Path;
 /// Check whether a binary exports the specified symbol. Used to detect the plugin formats supported
 /// by a plugin library. Returns an error if the binary cuuld not be read. This function will also
 /// parse non-native binaries.
-pub fn exported<P: AsRef<Path>>(binary: P, symbol: &str) -> Result<bool> {
+pub(crate) fn exported<P: AsRef<Path>>(binary: P, symbol: &str) -> Result<bool> {
     // Parsing the raw binary instead of relying on nm-like tools makes cross compiling a bit easier
     let bytes = fs::read(&binary)
         .with_context(|| format!("Could not read '{}'", binary.as_ref().display()))?;

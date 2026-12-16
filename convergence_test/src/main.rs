@@ -23,7 +23,7 @@ const FIXED_SEED: u64 = 42;
 /// Binary that runs the `BGProcessor` convergence test.
 /// This verifies the genetic algorithm can converge on a target filter response over time.
 ///
-/// Run with: cargo run --bin `convergence_test` --release
+/// Run with: cargo run --bin `convergence-test` --release
 fn main() {
     let args = Args::parse();
 

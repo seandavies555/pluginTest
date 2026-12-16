@@ -7,7 +7,7 @@ use std::sync::atomic::AtomicBool;
 
 /// Command line arguments for the convergence test
 #[derive(Parser, Debug)]
-#[command(name = "convergence_test")]
+#[command(name = "convergence-test")]
 #[command(about = "Test BGProcessor convergence with genetic algorithm", long_about = None)]
 pub(crate) struct Args {
     /// Simulation time in minutes

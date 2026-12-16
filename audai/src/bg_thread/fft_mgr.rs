@@ -5,7 +5,7 @@ use rust_dsp::filter::design::{FC_MAX, FC_MIN};
 use rust_dsp::{FreqValue, TWO_PI, power_to_dbfs};
 use std::sync::Arc;
 
-pub const FFT_SIZE: usize = 16384 * 8;
+pub(super) const FFT_SIZE: usize = 16384 * 8;
 
 const SMOOTH_FFT_POINTS_PER_OCTAVE: f32 = 12.0;
 
@@ -18,7 +18,7 @@ const OCT_FRAC: f32 = 1.0 / SMOOTH_FFT_POINTS_PER_OCTAVE;
 /// `(1/4)^2 + 2*(1/8)^2 = 3/32` of `N^2` across its main lobe in the one-sided spectrum.
 const HANN_POWER_NORM: f32 = (3.0 / 32.0) * (FFT_SIZE as f32) * (FFT_SIZE as f32);
 
-pub struct FftMgr {
+pub(super) struct FftMgr {
     _planner: RealFftPlanner<f32>,
     planned_fft: Arc<dyn RealToComplex<f32>>,
     windowed_values: Vec<f32>,
@@ -30,7 +30,7 @@ pub struct FftMgr {
 }
 
 impl FftMgr {
-    pub fn new(fs: f32) -> Self {
+    pub(super) fn new(fs: f32) -> Self {
         let mut planner = RealFftPlanner::<f32>::new();
 
         let planned_fft = planner.plan_fft_forward(FFT_SIZE);
@@ -66,7 +66,7 @@ impl FftMgr {
 
     /// Computes a 1/12-octave smoothed power spectrum (dBFS) and the RMS level of the most recent
     /// `FFT_SIZE` samples from the circular buffer's `(first, second)` slices.
-    pub fn fft_with_smoothing(&mut self, values: (&[f32], &[f32])) -> (Vec<FreqValue>, f32) {
+    pub(super) fn fft_with_smoothing(&mut self, values: (&[f32], &[f32])) -> (Vec<FreqValue>, f32) {
         let rms = self.apply_window_and_rms(values);
 
         if let Err(e) = self.planned_fft.process_with_scratch(

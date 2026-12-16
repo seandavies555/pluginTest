@@ -189,7 +189,7 @@ dependencies = [
  "parking_lot",
  "rand",
  "realfft",
- "rust_dsp",
+ "rust-dsp",
  "serde",
  "serde_json",
  "uuid 1.18.1",
@@ -462,14 +462,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "convergence_test"
+name = "convergence-test"
 version = "0.1.0"
 dependencies = [
  "audai",
  "clap",
  "nih_plug",
  "rand",
- "rust_dsp",
+ "rust-dsp",
  "uuid 1.18.1",
 ]
 
@@ -1865,7 +1865,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust_dsp"
+name = "rust-dsp"
 version = "0.1.0"
 dependencies = [
  "num",

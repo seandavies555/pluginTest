@@ -7,7 +7,7 @@ use std::process::Command;
 /// Acts the same as [`reflink::reflink_or_copy()`], but it removes existing files first. This works
 /// around a limitation of macOS that the reflink crate also applies to other platforms to stay
 /// consistent. See the [`reflink`] crate documentation or #26 for more information.
-pub fn reflink<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<Option<u64>> {
+pub(crate) fn reflink<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<Option<u64>> {
     let to = to.as_ref();
     if to.exists() {
         fs::remove_file(to).context("Could not remove file before reflinking")?;
@@ -18,7 +18,7 @@ pub fn reflink<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<Option<
 
 /// Either reflink `from` to `to` if `from` contains a single element, or combine multiple binaries
 /// into `to` depending on the compilation target
-pub fn reflink_or_combine<P: AsRef<Path>>(
+pub(crate) fn reflink_or_combine<P: AsRef<Path>>(
     from: &[&Path],
     to: P,
     compilation_target: CompilationTarget,
@@ -43,7 +43,7 @@ pub fn reflink_or_combine<P: AsRef<Path>>(
 }
 
 /// Combine multiple macOS binaries into a universal macOS binary.
-pub fn lipo(inputs: &[&Path], target: &Path) -> Result<()> {
+pub(crate) fn lipo(inputs: &[&Path], target: &Path) -> Result<()> {
     let status = Command::new("lipo")
         .arg("-create")
         .arg("-output")

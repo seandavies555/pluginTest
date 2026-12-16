@@ -50,4 +50,4 @@ jobs:
         run: cargo deny check
 
       - name: Check Convergence
-        run: cargo run -p convergence_test --release -- --sim-time 10 --fixed-filters --fixed-seed
+        run: cargo run -p convergence-test --release -- --sim-time 10 --fixed-filters --fixed-seed

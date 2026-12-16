@@ -537,8 +537,8 @@ fn split_bundle_args(
 ) -> Result<(Vec<String>, Vec<String>)> {
     let mut args = args.peekable();
     let mut packages = Vec::new();
-    if args.peek().map(std::string::String::as_str) == Some("-p") {
-        while args.peek().map(std::string::String::as_str) == Some("-p") {
+    if args.peek().map(String::as_str) == Some("-p") {
+        while args.peek().map(String::as_str) == Some("-p") {
             packages.push(
                 args.nth(1)
                     .with_context(|| format!("Missing package name after -p\n\n{usage_string}"))?,
